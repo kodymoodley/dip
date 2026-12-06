@@ -67,8 +67,7 @@ public record KnowledgeBase(
   /// Reads the knowledge base in an ontology and its imports (docs/algorithms.md, Section 2).
   ///
   /// An axiom is a default when it carries the annotation [#DEFEASIBLE_PROPERTY] with a literal
-  /// whose text is `true`, typed `xsd:boolean` or not. Each defeasible axiom gives defaults as
-  /// follows:
+  /// that means true (see [#meansTrue]). Each defeasible axiom gives defaults as follows:
   ///
   /// - `SubClassOf(C D)` gives `C ⊑~ D`.
   /// - `DisjointClasses(C1 … Cn)` gives `Ci ⊔ Cj ⊑~ ¬(Ci ⊓ Cj)` for each pair `i < j`.
@@ -131,8 +130,17 @@ public record KnowledgeBase(
             annotation
                 .getValue()
                 .asLiteral()
-                .map(l -> l.getLiteral().equals("true"))
+                .map(literal -> meansTrue(literal.getLiteral()))
                 .orElse(false));
+  }
+
+  /// Whether the text of a literal means true: `true` in any mix of capitals and small letters,
+  /// or `1`, with any spaces around it. The datatype is not checked. `true` and `1` are the two
+  /// ways to write true in `xsd:boolean`; other capitalisations are accepted because people
+  /// write them by hand (docs/algorithms.md, Section 2).
+  static boolean meansTrue(String text) {
+    String value = text.strip();
+    return value.equalsIgnoreCase("true") || value.equals("1");
   }
 
   /// `Ci ⊔ Cj ⊑~ ¬(Ci ⊓ Cj)` for one pair of disjoint classes (Moodley's thesis, Lemma 23).

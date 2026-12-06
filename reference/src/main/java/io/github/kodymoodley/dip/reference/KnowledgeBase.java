@@ -28,7 +28,8 @@ record KnowledgeBase(Set<OWLAxiom> strict, List<Default> defaults, Set<OWLAxiom>
   }
 
   /// Reads a knowledge base from an ontology. An axiom is defeasible when it carries the
-  /// given annotation property with a literal whose text is `true` (typed `xsd:boolean` or not).
+  /// given annotation property with a literal whose text, without surrounding spaces, is `true`
+  /// in any capitalisation or `1` (typed `xsd:boolean` or not).
   ///
   /// Following Moodley's thesis, Section 4.7 (docs/algorithms.md, Section 2): defeasible
   /// `DisjointClasses` gives `Ci or Cj |~ not (Ci and Cj)` for each pair of its classes
@@ -42,10 +43,10 @@ record KnowledgeBase(Set<OWLAxiom> strict, List<Default> defaults, Set<OWLAxiom>
     List<Default> defaults = new ArrayList<>();
     Set<OWLAxiom> abox = new LinkedHashSet<>();
     for (OWLLogicalAxiom axiom : ontology.getLogicalAxioms(Imports.INCLUDED)) {
-      if (axiom.isOfType(AxiomType.ABoxAxiomTypes)) {
-        abox.add(axiom.getAxiomWithoutAnnotations());
-      } else if (isDefeasible(axiom, defeasibleProperty)) {
+      if (isDefeasible(axiom, defeasibleProperty)) {
         defaults.addAll(toDefaults(axiom, df));
+      } else if (axiom.isOfType(AxiomType.ABoxAxiomTypes)) {
+        abox.add(axiom.getAxiomWithoutAnnotations());
       } else {
         strict.add(axiom.getAxiomWithoutAnnotations());
       }
@@ -60,7 +61,9 @@ record KnowledgeBase(Set<OWLAxiom> strict, List<Default> defaults, Set<OWLAxiom>
             a.getProperty().getIRI().equals(property)
                 && a.getValue()
                     .asLiteral()
-                    .map(l -> l.getLiteral().strip().equalsIgnoreCase("true"))
+                    .map(l ->
+                        l.getLiteral().strip().equalsIgnoreCase("true")
+                            || l.getLiteral().strip().equals("1"))
                     .orElse(false));
   }
 

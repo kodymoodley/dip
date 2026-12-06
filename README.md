@@ -41,7 +41,8 @@ The command-line tool (`dip-cli`) is still empty.
 
 ## Marking an axiom as defeasible
 
-Annotate the axiom with `http://cair.org.za/defeasible` and the value `true`:
+Annotate the axiom with `http://cair.org.za/defeasible` and the value `true` (`1`, `True`
+and `TRUE` work too):
 
 ```
 SubClassOf(Annotation(<http://cair.org.za/defeasible> "true"^^xsd:boolean) :Bird :Flies)

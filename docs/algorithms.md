@@ -21,7 +21,7 @@ This document says what the rewritten reasoner must compute. Each part names the
 
 ## 2. Reading a knowledge base from OWL
 
-- An axiom is defeasible when it carries the annotation property `http://cair.org.za/defeasible` with a literal whose text is `true`, typed `xsd:boolean` or not. Any other value, and any other annotation, leaves the axiom strict. (Decided 2026-12-06. The legacy plugin used `http://cair.za.net/defeasible`, the old CAIR address.)
+- An axiom is defeasible when it carries the annotation property `http://cair.org.za/defeasible` with a literal whose text, after removing spaces at either end, is `true` in any capitalisation (`true`, `True`, `TRUE`, …) or `1`. The datatype does not matter: `xsd:boolean`, a plain literal or any other. `true` and `1` are the two ways to write true in `xsd:boolean`. Any other value, such as `false`, `0` or `yes`, and any other annotation, leaves the axiom strict. (Property decided 2026-12-06; values decided 2026-12-06. The legacy plugin used `http://cair.za.net/defeasible`, the old CAIR address.)
 - D is a set: identical defaults count once. This matters for lexicographic closure, which counts defaults.
 - A defeasible `SubClassOf(C D)` is the default C ⊑~ D.
 - Defeasible `DisjointClasses` and `EquivalentClasses` follow Moodley's thesis, Section 4.7 (decided 2026-12-06; proofs in [proofs.md](proofs.md), Section 2):
