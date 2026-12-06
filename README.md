@@ -24,8 +24,9 @@ Done so far:
 - [reference/](reference): a slow reasoner that follows the definitions step by step and
   checks every answer in `test-cases/`.
 
-Next: the library (`dip-core`) and the command-line tool (`dip-cli`). Their modules exist
-but are still empty.
+In progress: the library (`dip-core`). It can read a knowledge base from an ontology and
+answer classical entailment questions with a reasoner of the caller's choice. Ranking and the closures come next.
+The command-line tool (`dip-cli`) is still empty.
 
 ## Layout
 
@@ -47,6 +48,18 @@ SubClassOf(Annotation(<http://cair.org.za/defeasible> "true"^^xsd:boolean) :Bird
 
 `DisjointClasses` and `EquivalentClasses` can be marked the same way (see
 [docs/algorithms.md](docs/algorithms.md), Section 2).
+
+## Choosing a classical reasoner
+
+DIP reduces every defeasible question to classical entailment checks, so it can work with any
+OWL reasoner (any OWLAPI `OWLReasonerFactory`) that is sound and complete for the checks it
+asks. HermiT is the default and is recommended for OWL 2 DL.
+
+The checks use negation and disjunction even when your ontology does not, so the reasoner must
+be complete for at least ALC plus whatever your ontology uses. An EL-only reasoner such as ELK
+is not enough. DIP asks each reasoner a few basic questions before using it and refuses one that
+answers wrongly, but passing them does not prove completeness. See
+[docs/algorithms.md](docs/algorithms.md), Section 9.
 
 ## Building
 
