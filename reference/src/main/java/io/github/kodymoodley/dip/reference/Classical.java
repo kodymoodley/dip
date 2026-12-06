@@ -32,7 +32,8 @@ final class Classical {
   }
 
   boolean consistent(Set<OWLAxiom> axioms) {
-    return consistency.computeIfAbsent(Set.copyOf(axioms), a -> withReasoner(a, OWLReasoner::isConsistent));
+    return consistency.computeIfAbsent(
+        Set.copyOf(axioms), a -> withReasoner(a, OWLReasoner::isConsistent));
   }
 
   boolean entails(Set<OWLAxiom> axioms, OWLAxiom query) {
@@ -40,12 +41,14 @@ final class Classical {
       return true;
     }
     return answers.computeIfAbsent(
-        new Question(Set.copyOf(axioms), query), q -> withReasoner(q.axioms(), r -> r.isEntailed(query)));
+        new Question(Set.copyOf(axioms), query),
+        q -> withReasoner(q.axioms(), r -> r.isEntailed(query)));
   }
 
   /// `axioms |= concept SubClassOf Nothing`.
   boolean unsatisfiable(Set<OWLAxiom> axioms, OWLClassExpression concept) {
-    return entails(axioms, dataFactory().getOWLSubClassOfAxiom(concept, dataFactory().getOWLNothing()));
+    return entails(
+        axioms, dataFactory().getOWLSubClassOfAxiom(concept, dataFactory().getOWLNothing()));
   }
 
   private interface Check {

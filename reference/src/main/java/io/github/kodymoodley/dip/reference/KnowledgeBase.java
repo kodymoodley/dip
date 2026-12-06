@@ -54,23 +54,35 @@ record KnowledgeBase(Set<OWLAxiom> strict, List<Default> defaults, Set<OWLAxiom>
   }
 
   private static boolean isDefeasible(OWLAxiom axiom, IRI property) {
-    return axiom.annotations()
-        .anyMatch(a -> a.getProperty().getIRI().equals(property)
-            && a.getValue().asLiteral().map(l -> l.getLiteral().strip().equalsIgnoreCase("true")).orElse(false));
+    return axiom
+        .annotations()
+        .anyMatch(a ->
+            a.getProperty().getIRI().equals(property)
+                && a.getValue()
+                    .asLiteral()
+                    .map(l -> l.getLiteral().strip().equalsIgnoreCase("true"))
+                    .orElse(false));
   }
 
   private static List<Default> toDefaults(OWLAxiom axiom, OWLDataFactory df) {
     return switch (axiom) {
       case OWLSubClassOfAxiom s -> List.of(new Default(s.getSubClass(), s.getSuperClass()));
-      case OWLDisjointClassesAxiom d -> pairs(d.getOperandsAsList()).stream()
-          .map(p -> new Default(
-              df.getOWLObjectUnionOf(p.getFirst(), p.getLast()),
-              df.getOWLObjectComplementOf(df.getOWLObjectIntersectionOf(p.getFirst(), p.getLast()))))
-          .toList();
-      case OWLEquivalentClassesAxiom e -> List.of(new Default(
-          df.getOWLObjectUnionOf(e.getOperandsAsList()), df.getOWLObjectIntersectionOf(e.getOperandsAsList())));
-      default -> throw new IllegalArgumentException(
-          "Only SubClassOf, DisjointClasses and EquivalentClasses can be defeasible: " + axiom);
+      case OWLDisjointClassesAxiom d ->
+          pairs(d.getOperandsAsList()).stream()
+              .map(p ->
+                  new Default(
+                      df.getOWLObjectUnionOf(p.getFirst(), p.getLast()),
+                      df.getOWLObjectComplementOf(
+                          df.getOWLObjectIntersectionOf(p.getFirst(), p.getLast()))))
+              .toList();
+      case OWLEquivalentClassesAxiom e ->
+          List.of(
+              new Default(
+                  df.getOWLObjectUnionOf(e.getOperandsAsList()),
+                  df.getOWLObjectIntersectionOf(e.getOperandsAsList())));
+      default ->
+          throw new IllegalArgumentException(
+              "Only SubClassOf, DisjointClasses and EquivalentClasses can be defeasible: " + axiom);
     };
   }
 

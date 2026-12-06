@@ -15,6 +15,8 @@ import org.semanticweb.owlapi.model.OWLSubClassOfAxiom;
 /// @param consequent what a typical instance of the antecedent is
 public record Default(OWLClassExpression antecedent, OWLClassExpression consequent) {
 
+  /// Makes the default `antecedent ⊑~ consequent`.
+  ///
   /// @throws NullPointerException if either class expression is null
   public Default {
     Objects.requireNonNull(antecedent, "antecedent");

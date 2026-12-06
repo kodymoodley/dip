@@ -31,11 +31,13 @@ class DefaultTest {
   }
 
   @Test
+  @SuppressWarnings("NullAway") // passes null on purpose
   void nullAntecedentIsRejected() {
     assertThatNullPointerException().isThrownBy(() -> new Default(null, FLIES));
   }
 
   @Test
+  @SuppressWarnings("NullAway") // passes null on purpose
   void nullConsequentIsRejected() {
     assertThatNullPointerException().isThrownBy(() -> new Default(BIRD, null));
   }

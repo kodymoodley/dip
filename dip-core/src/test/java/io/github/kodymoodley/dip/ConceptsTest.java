@@ -15,7 +15,7 @@ class ConceptsTest {
   private static final OWLClass B = cls("B");
 
   @Test
-  void intersectionOfNothingIsThing() {
+  void intersectionOfNoConceptsIsThing() {
     assertThat(Concepts.and(List.of())).isEqualTo(THING);
   }
 
@@ -35,12 +35,17 @@ class ConceptsTest {
   }
 
   @Test
-  void unionOfNothingIsNothing() {
+  void unionOfNoConceptsIsNothing() {
     assertThat(Concepts.or(List.of())).isEqualTo(NOTHING);
   }
 
   @Test
   void unionOfOneConceptIsThatConcept() {
+    assertThat(Concepts.or(List.of(A))).isEqualTo(A);
+  }
+
+  @Test
+  void unionOfARepeatedConceptIsThatConcept() {
     assertThat(Concepts.or(List.of(A, A))).isEqualTo(A);
   }
 
