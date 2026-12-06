@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClass;
@@ -127,25 +128,39 @@ class KnowledgeBaseTest {
       assertThat(kb.strictAxioms()).isEmpty();
     }
 
-    @Test
-    void subClassOfMarkedTrueAsPlainTextIsADefault() {
+    @ParameterizedTest
+    @ValueSource(
+        strings = {
+          "\"true\"",
+          "\"True\"",
+          "\"TRUE\"^^xsd:boolean",
+          "\" true \"",
+          "\"1\"^^xsd:boolean",
+          "\"1\"",
+          "\"true\"^^xsd:string",
+          "\"true\"@en"
+        })
+    void aValueThatMeansTrueMakesAnAxiomDefeasible(String value) {
       var kb =
           KnowledgeBase.from(
-              ontology(
-                  """
-                  SubClassOf(Annotation(dip:defeasible "true") :A :B)
-                  """));
+              ontology("SubClassOf(Annotation(dip:defeasible %s) :A :B)".formatted(value)));
       assertThat(kb.defaults()).containsExactly(new Default(A, B));
     }
 
-    @Test
-    void subClassOfMarkedFalseIsStrict() {
+    @ParameterizedTest
+    @ValueSource(
+        strings = {
+          "\"false\"^^xsd:boolean",
+          "\"0\"^^xsd:boolean",
+          "\"yes\"",
+          "\"\"",
+          "\"truely\"",
+          "\"11\""
+        })
+    void aValueThatDoesNotMeanTrueLeavesAnAxiomStrict(String value) {
       var kb =
           KnowledgeBase.from(
-              ontology(
-                  """
-                  SubClassOf(Annotation(dip:defeasible "false"^^xsd:boolean) :A :B)
-                  """));
+              ontology("SubClassOf(Annotation(dip:defeasible %s) :A :B)".formatted(value)));
       assertThat(kb.defaults()).isEmpty();
       assertThat(kb.strictAxioms()).containsExactly(sub(A, B));
     }
