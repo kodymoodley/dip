@@ -24,8 +24,9 @@ Done so far:
 - [reference/](reference): a slow reasoner that follows the definitions step by step and
   checks every answer in `test-cases/`.
 
-Next: the library (`dip-core`) and the command-line tool (`dip-cli`). Their modules exist
-but are still empty.
+In progress: the library (`dip-core`). It can read a knowledge base from an ontology and
+answer classical entailment questions with HermiT. Ranking and the closures come next.
+The command-line tool (`dip-cli`) is still empty.
 
 ## Layout
 
