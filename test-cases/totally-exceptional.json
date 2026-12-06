@@ -1,0 +1,80 @@
+{
+  "id": "totally-exceptional",
+  "title": "Contradictory defaults make a class totally exceptional",
+  "source": "hand-written (the K1 case in Casini et al. 2015, ISWC, Section 2.2)",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "Animal SubClassOf Moves"
+      ]
+    ],
+    "infinite": [
+      "Bird SubClassOf Flies",
+      "Bird SubClassOf not Flies"
+    ]
+  },
+  "conceptRanks": {
+    "Animal": 0,
+    "Bird": "infinite",
+    "Robin": "infinite"
+  },
+  "entailments": [
+    {
+      "query": "Animal |~ Moves",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "Bird |~ Nothing",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "Robin |~ Moves",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived: Robin is unsatisfiable, so everything follows"
+    },
+    {
+      "query": "Robin SubClassOf Nothing",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "Animal |~ not Bird",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    }
+  ],
+  "ontology": "totally-exceptional.ofn"
+}

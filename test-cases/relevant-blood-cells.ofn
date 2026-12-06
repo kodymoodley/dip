@@ -1,0 +1,13 @@
+Prefix(:=<http://example.org/dip/relevant-blood-cells#>)
+Prefix(owl:=<http://www.w3.org/2002/07/owl#>)
+Prefix(xsd:=<http://www.w3.org/2001/XMLSchema#>)
+Prefix(dip:=<http://cair.org.za/>)
+
+Ontology(<http://example.org/dip/relevant-blood-cells>
+Declaration(Class(:VRBC)) Declaration(Class(:ARBC)) Declaration(Class(:MRBC)) Declaration(ObjectProperty(:hasCM)) Declaration(ObjectProperty(:hasN))
+SubClassOf(:ARBC :VRBC)
+SubClassOf(:MRBC :VRBC)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :VRBC ObjectSomeValuesFrom(:hasCM owl:Thing))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :VRBC ObjectSomeValuesFrom(:hasN owl:Thing))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :MRBC ObjectComplementOf(ObjectSomeValuesFrom(:hasN owl:Thing)))
+)

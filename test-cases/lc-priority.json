@@ -1,0 +1,66 @@
+{
+  "id": "lc-priority",
+  "title": "Lexicographic closure prefers defaults of higher rank",
+  "source": "hand-written; checks that lexicographic closure contains rational closure",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "A SubClassOf B",
+        "A SubClassOf C"
+      ],
+      [
+        "A and X SubClassOf (not B) and (not C)"
+      ]
+    ],
+    "infinite": []
+  },
+  "entailments": [
+    {
+      "query": "A and X |~ not B",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "A and X |~ B",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived",
+      "note": "an implementation that compares rank 0 first would wrongly derive B"
+    },
+    {
+      "query": "A |~ B",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "A |~ not X",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    }
+  ],
+  "ontology": "lc-priority.ofn"
+}

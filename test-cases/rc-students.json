@@ -1,0 +1,121 @@
+{
+  "id": "rc-students",
+  "title": "Students, employed students and employed students who are parents",
+  "source": "Britz et al. 2020 (TOCL), Examples 1 and 3",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "Student SubClassOf not (pays some Tax)"
+      ],
+      [
+        "EmpStud SubClassOf pays some Tax"
+      ],
+      [
+        "EmpStud and Parent SubClassOf not (pays some Tax)"
+      ]
+    ],
+    "infinite": []
+  },
+  "conceptRanks": {
+    "Student": 0,
+    "EmpStud": 1,
+    "EmpStud and Parent": 2,
+    "Student and (pays some Tax)": 1
+  },
+  "entailments": [
+    {
+      "query": "Student |~ not (pays some Tax)",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "paper",
+      "note": "Example 3 (continued): in the rational closure; the other closures are at least as strong"
+    },
+    {
+      "query": "EmpStud |~ pays some Tax",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "paper"
+    },
+    {
+      "query": "EmpStud and Parent |~ not (pays some Tax)",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "paper"
+    },
+    {
+      "query": "EmpStud |~ not (pays some Tax)",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived",
+      "note": "the only lexicographic basis for EmpStud keeps rank 1, which gives pays some Tax"
+    },
+    {
+      "query": "EmpStud |~ not Parent",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "the rank 1 and 2 materialisations together give not Parent for EmpStud"
+    },
+    {
+      "query": "Student |~ not EmpStud",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "rank 0 materialisations: Student gives no tax, EmpStud gives tax"
+    },
+    {
+      "query": "EmpStud SubClassOf Student",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived: classical consequence of the TBox"
+    },
+    {
+      "query": "EmpStud SubClassOf pays some Tax",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived: not a classical consequence"
+    }
+  ],
+  "ontology": "rc-students.ofn"
+}

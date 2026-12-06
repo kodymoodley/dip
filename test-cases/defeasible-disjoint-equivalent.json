@@ -1,0 +1,111 @@
+{
+  "id": "defeasible-disjoint-equivalent",
+  "title": "Defeasible DisjointClasses and EquivalentClasses axioms (Moodley's thesis, Section 4.7)",
+  "source": "hand-written, following Moodley 2015, Definitions 53 and 54 and Lemma 23",
+  "consistent": true,
+  "entailments": [
+    {
+      "query": "Platypus |~ HasFur",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "the only Platypus-justification is the Mammal/EggLayer disjointness, so Mammal |~ HasFur is kept"
+    },
+    {
+      "query": "Mammal |~ not EggLayer",
+      "expected": {
+        "preferential": false,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "Definition 54 only makes the least Mammals and the least EggLayers disjoint. Preferential countermodel: x on level 0 is an EggLayer and not a Mammal; y on level 1 is a Mammal, an EggLayer and HasFur"
+    },
+    {
+      "query": "EggLayer |~ not Mammal",
+      "expected": {
+        "preferential": false,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "the same default, read from the other side"
+    },
+    {
+      "query": "Mammal |~ not Platypus",
+      "expected": {
+        "preferential": false,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "in the countermodel above, y can be a Platypus"
+    },
+    {
+      "query": "Mammal or EggLayer |~ not (Mammal and EggLayer)",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "the default itself"
+    },
+    {
+      "query": "Parent |~ hasChild some Person",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "Definition 53: the least Parents are the least elements of hasChild some Person"
+    },
+    {
+      "query": "hasChild some Person |~ Parent",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "Definition 53, the other direction"
+    },
+    {
+      "query": "CatDog |~ not Fish",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "pairwise reading: the only CatDog-justification is the Cat/Dog default; the Cat/Fish default is kept. A single default for the whole axiom would be removed and lose this"
+    }
+  ],
+  "ontology": "defeasible-disjoint-equivalent.ofn",
+  "note": "DisjointClasses(Mammal EggLayer) is the default Mammal or EggLayer |~ not (Mammal and EggLayer). EquivalentClasses(Parent, hasChild some Person) is the one default Parent or hasChild some Person |~ Parent and hasChild some Person. DisjointClasses(Cat Dog Fish) is one such default per pair. All defaults have rank 0.",
+  "conceptRanks": {
+    "Mammal": 0,
+    "Platypus": 1,
+    "CatDog": 1
+  }
+}

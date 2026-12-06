@@ -1,0 +1,15 @@
+Prefix(:=<http://example.org/dip/abox-rank-repeat-inconsistent#>)
+Prefix(owl:=<http://www.w3.org/2002/07/owl#>)
+Prefix(xsd:=<http://www.w3.org/2001/XMLSchema#>)
+Prefix(dip:=<http://cair.org.za/>)
+
+Ontology(<http://example.org/dip/abox-rank-repeat-inconsistent>
+Declaration(Class(:A)) Declaration(Class(:B)) Declaration(Class(:C)) Declaration(Class(:D)) Declaration(Class(:E)) Declaration(ObjectProperty(:r))
+SubClassOf(:A :B)
+SubClassOf(ObjectIntersectionOf(:B :D) owl:Nothing)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :B :C)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :A :D)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :E ObjectSomeValuesFrom(:r :A))
+Declaration(NamedIndividual(:e))
+ClassAssertion(:E :e)
+)

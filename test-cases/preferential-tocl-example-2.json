@@ -1,0 +1,68 @@
+{
+  "id": "preferential-tocl-example-2",
+  "title": "Preferential closure does not let a subclass inherit typical properties",
+  "source": "TOCL Example 2 (Section 4.1)",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "Bird SubClassOf Flies",
+        "Bird SubClassOf HasWings"
+      ]
+    ],
+    "infinite": []
+  },
+  "conceptRanks": {
+    "Penguin": 0,
+    "Bird": 0
+  },
+  "entailments": [
+    {
+      "query": "Penguin |~ HasWings",
+      "expected": {
+        "preferential": false,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "paper",
+      "note": "TOCL: modular entailment does not give this, because adding Penguin |~ not HasWings would then make Penguin empty"
+    },
+    {
+      "query": "Penguin |~ Flies",
+      "expected": {
+        "preferential": false,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "Bird |~ Flies and HasWings",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "Penguin |~ Nothing",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived"
+    }
+  ],
+  "note": "Preferential closure is monotonic, so it cannot give a subclass the typical properties of its superclass.",
+  "ontology": "preferential-tocl-example-2.ofn"
+}

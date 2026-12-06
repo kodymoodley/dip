@@ -1,0 +1,10 @@
+Prefix(:=<http://example.org/dip/complex-antecedent#>)
+Prefix(owl:=<http://www.w3.org/2002/07/owl#>)
+Prefix(xsd:=<http://www.w3.org/2001/XMLSchema#>)
+Prefix(dip:=<http://cair.org.za/>)
+
+Ontology(<http://example.org/dip/complex-antecedent>
+Declaration(Class(:Bird)) Declaration(Class(:Flies)) Declaration(Class(:Antarctica)) Declaration(ObjectProperty(:livesIn))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :Bird :Flies)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) ObjectIntersectionOf(:Bird ObjectSomeValuesFrom(:livesIn :Antarctica)) ObjectComplementOf(:Flies))
+)

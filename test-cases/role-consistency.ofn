@@ -1,0 +1,10 @@
+Prefix(:=<http://example.org/dip/role-consistency#>)
+Prefix(owl:=<http://www.w3.org/2002/07/owl#>)
+Prefix(xsd:=<http://www.w3.org/2001/XMLSchema#>)
+Prefix(dip:=<http://cair.org.za/>)
+
+Ontology(<http://example.org/dip/role-consistency>
+Declaration(Class(:A)) Declaration(ObjectProperty(:r))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) owl:Thing ObjectIntersectionOf(:A ObjectAllValuesFrom(:r ObjectComplementOf(:A))))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) owl:Thing ObjectSomeValuesFrom(:r owl:Thing))
+)

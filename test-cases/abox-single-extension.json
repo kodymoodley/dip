@@ -1,0 +1,125 @@
+{
+  "id": "abox-single-extension",
+  "title": "Tweety and Pingu: one extension, no role assertions",
+  "source": "hand-written",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "Bird SubClassOf Flies",
+        "Bird SubClassOf HasWings"
+      ],
+      [
+        "Penguin SubClassOf not Flies"
+      ]
+    ],
+    "infinite": []
+  },
+  "abox": {
+    "extensions": {
+      "rational": 1,
+      "basicRelevant": 1,
+      "minimalRelevant": 1,
+      "lexicographic": 1
+    },
+    "instances": [
+      {
+        "individual": "tweety",
+        "class": "Flies",
+        "inEvery": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "tweety",
+        "class": "HasWings",
+        "inEvery": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "tweety",
+        "class": "not Penguin",
+        "inEvery": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "pingu",
+        "class": "not Flies",
+        "inEvery": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "pingu",
+        "class": "HasWings",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "inSome": {
+          "rational": false,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "pingu",
+        "class": "Flies",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        },
+        "inSome": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        }
+      }
+    ]
+  },
+  "ontology": "abox-single-extension.ofn"
+}

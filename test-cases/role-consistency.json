@@ -1,0 +1,78 @@
+{
+  "id": "role-consistency",
+  "title": "The classical translation is inconsistent but the knowledge base has a ranked model",
+  "source": "hand-written; consistency test from Casini et al. 2013 (ABox), Lemma 1",
+  "consistent": true,
+  "note": "A typical element is A and has an r-successor; that successor is not typical, so it can be not A.",
+  "ranking": {
+    "ranks": [
+      [
+        "Thing SubClassOf A and (r only (not A))",
+        "Thing SubClassOf r some Thing"
+      ]
+    ],
+    "infinite": []
+  },
+  "conceptRanks": {
+    "Thing": 0,
+    "not A": 1
+  },
+  "entailments": [
+    {
+      "query": "Thing |~ A",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "Thing |~ r some (not A)",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "Thing |~ Nothing",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "not A |~ Nothing",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "not A |~ r some Thing",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    }
+  ],
+  "ontology": "role-consistency.ofn"
+}

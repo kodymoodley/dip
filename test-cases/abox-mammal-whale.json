@@ -1,0 +1,81 @@
+{
+  "id": "abox-mammal-whale",
+  "title": "A mammal that is not known to be a whale lives on land",
+  "source": "Casini et al. 2013 (Rational Closure for the ABox), Section 4",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "Mammal SubClassOf habitat some Land"
+      ]
+    ],
+    "infinite": []
+  },
+  "entailments": [
+    {
+      "query": "Mammal |~ not Whale",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "Whale |~ not (habitat some Land)",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived: classical consequence of the TBox"
+    }
+  ],
+  "abox": {
+    "extensions": {
+      "rational": 1,
+      "basicRelevant": 1,
+      "minimalRelevant": 1,
+      "lexicographic": 1
+    },
+    "instances": [
+      {
+        "individual": "a",
+        "class": "habitat some Land",
+        "inEvery": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "a",
+        "class": "not Whale",
+        "inEvery": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      }
+    ]
+  },
+  "ontology": "abox-mammal-whale.ofn"
+}

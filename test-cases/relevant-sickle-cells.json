@@ -1,0 +1,75 @@
+{
+  "id": "relevant-sickle-cells",
+  "title": "Sickle cells: minimal relevant closure is stronger than basic relevant closure",
+  "source": "Casini et al. 2014 (Relevant Closure), Example 2",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "VRBC SubClassOf hasCM some Thing",
+        "VRBC SubClassOf hasN some Thing"
+      ],
+      [
+        "MRBC SubClassOf not (hasN some Thing)",
+        "MRBC SubClassOf hasS some BC"
+      ],
+      [
+        "MSC SubClassOf not (hasS some BC)"
+      ]
+    ],
+    "infinite": []
+  },
+  "conceptRanks": {
+    "MRBC": 1,
+    "MSC": 2
+  },
+  "entailments": [
+    {
+      "query": "MSC |~ not (hasN some Thing)",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "paper",
+      "note": "rational and basic relevant: no; minimal relevant: yes (paper); lexicographic: yes by Proposition 5"
+    },
+    {
+      "query": "MSC |~ hasCM some Thing",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "VRBC SubClassOf hasCM some Thing is in no MSC-justification"
+    },
+    {
+      "query": "MSC |~ not (hasS some BC)",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "MRBC |~ hasCM some Thing",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    }
+  ],
+  "ontology": "relevant-sickle-cells.ofn"
+}

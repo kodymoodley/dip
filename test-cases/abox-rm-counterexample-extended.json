@@ -1,0 +1,49 @@
+{
+  "id": "abox-rm-counterexample-extended",
+  "title": "As abox-rm-counterexample, with the assertion (not A)(a) added",
+  "source": "Casini et al. 2013 (Rational Closure for the ABox), proof of Proposition 4",
+  "consistent": true,
+  "abox": {
+    "extensions": {
+      "rational": 2,
+      "basicRelevant": 2,
+      "minimalRelevant": 2,
+      "lexicographic": 2
+    },
+    "instances": [
+      {
+        "individual": "a",
+        "class": "B",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        },
+        "inSome": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "a",
+        "class": "not B",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      }
+    ]
+  },
+  "ontology": "abox-rm-counterexample-extended.ofn"
+}

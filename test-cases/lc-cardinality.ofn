@@ -1,0 +1,14 @@
+Prefix(:=<http://example.org/dip/lc-cardinality#>)
+Prefix(owl:=<http://www.w3.org/2002/07/owl#>)
+Prefix(xsd:=<http://www.w3.org/2001/XMLSchema#>)
+Prefix(dip:=<http://cair.org.za/>)
+
+Ontology(<http://example.org/dip/lc-cardinality>
+Declaration(Class(:C)) Declaration(Class(:X)) Declaration(Class(:A)) Declaration(Class(:B)) Declaration(Class(:E))
+SubClassOf(:X :C)
+SubClassOf(ObjectIntersectionOf(:X :A) ObjectComplementOf(:B))
+SubClassOf(ObjectIntersectionOf(:X :A) ObjectComplementOf(:E))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :C :A)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :C :B)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :C :E)
+)

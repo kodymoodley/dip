@@ -1,0 +1,118 @@
+{
+  "id": "abox-two-extensions",
+  "title": "Two rational ABox extensions caused by a role assertion",
+  "source": "Casini et al. 2013 (Rational Closure for the ABox), Example 1",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "Thing SubClassOf A and (r only (not A))"
+      ]
+    ],
+    "infinite": []
+  },
+  "entailments": [
+    {
+      "query": "Thing |~ A",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    }
+  ],
+  "abox": {
+    "extensions": {
+      "rational": 2,
+      "basicRelevant": 2,
+      "minimalRelevant": 2,
+      "lexicographic": 2
+    },
+    "instances": [
+      {
+        "individual": "a",
+        "class": "A",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "b",
+        "class": "A",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "b",
+        "class": "not A",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "a",
+        "class": "not A",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        },
+        "inSome": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        }
+      },
+      {
+        "individual": "a",
+        "class": "Thing",
+        "inEvery": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      }
+    ]
+  },
+  "ontology": "abox-two-extensions.ofn"
+}

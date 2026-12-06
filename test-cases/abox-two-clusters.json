@@ -1,0 +1,81 @@
+{
+  "id": "abox-two-clusters",
+  "title": "Two unconnected pairs of friends: extensions multiply, conclusions do not interact",
+  "source": "hand-written; Casini et al. 2013 (ABox), Proposition 7",
+  "consistent": true,
+  "abox": {
+    "extensions": {
+      "rational": 4,
+      "basicRelevant": 4,
+      "minimalRelevant": 4,
+      "lexicographic": 4
+    },
+    "instances": [
+      {
+        "individual": "bob",
+        "class": "Happy",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "dave",
+        "class": "Happy",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "carol",
+        "class": "not Happy",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "carol",
+        "class": "Happy",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        },
+        "inSome": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        }
+      }
+    ]
+  },
+  "ontology": "abox-two-clusters.ofn"
+}

@@ -1,0 +1,15 @@
+Prefix(:=<http://example.org/dip/relevant-basic-vs-minimal#>)
+Prefix(owl:=<http://www.w3.org/2002/07/owl#>)
+Prefix(xsd:=<http://www.w3.org/2001/XMLSchema#>)
+Prefix(dip:=<http://cair.org.za/>)
+
+Ontology(<http://example.org/dip/relevant-basic-vs-minimal>
+Declaration(Class(:C)) Declaration(Class(:Y)) Declaration(Class(:Z)) Declaration(Class(:A)) Declaration(Class(:E)) Declaration(Class(:G))
+SubClassOf(:Y :C)
+SubClassOf(:Z :Y)
+SubClassOf(:Z ObjectComplementOf(:G))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :C :A)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :C :E)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :Y ObjectComplementOf(:A))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :Y :G)
+)

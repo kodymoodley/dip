@@ -1,0 +1,235 @@
+{
+  "id": "preferential-vs-rational",
+  "title": "Inferences that need rational monotonicity, and inferences that do not",
+  "source": "hand-written; KLM properties from TOCL Definition 4 and Section 4",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "Bird SubClassOf Flies",
+        "Bird SubClassOf HasWings",
+        "Bat SubClassOf Flies",
+        "Bird and Flies SubClassOf Migrates"
+      ],
+      [
+        "Penguin SubClassOf not Flies"
+      ]
+    ],
+    "infinite": []
+  },
+  "conceptRanks": {
+    "Bird": 0,
+    "Penguin": 1,
+    "Robin": 0,
+    "Penguin or Robin": 0,
+    "Penguin and Robin": 1,
+    "not Flies": 0,
+    "Bird and Red": 0
+  },
+  "entailments": [
+    {
+      "query": "Bird |~ Flies and HasWings",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "preferential: And"
+    },
+    {
+      "query": "Bird and Flies |~ HasWings",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "preferential: CM"
+    },
+    {
+      "query": "Bird or Bat |~ Flies",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "preferential: Or"
+    },
+    {
+      "query": "Bird |~ Migrates",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "preferential: Cut, from Bird |~ Flies and Bird and Flies |~ Migrates"
+    },
+    {
+      "query": "Bird |~ not Penguin",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "preferential: a typical bird flies; a bird that is a typical penguin does not, so no typical bird is a penguin"
+    },
+    {
+      "query": "Penguin |~ Bird and not Flies",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "preferential: Ref, LLE and RW"
+    },
+    {
+      "query": "Robin |~ Flies",
+      "expected": {
+        "preferential": false,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "needs RM. Countermodel for preferential: a typical bird at the lowest level, a robin that does not fly one level up"
+    },
+    {
+      "query": "Bird and Red |~ Flies",
+      "expected": {
+        "preferential": false,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "needs RM; same countermodel with a red bird"
+    },
+    {
+      "query": "Robin |~ Migrates",
+      "expected": {
+        "preferential": false,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "needs RM; rational closure applies both rank-0 defaults to Robin"
+    },
+    {
+      "query": "not Flies |~ not Bird",
+      "expected": {
+        "preferential": false,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "contraposition. Rational closure gives it because not Flies has rank 0. Countermodel for preferential: a typical bird, and a bird that does not fly one level up with nothing below it that does not fly"
+    },
+    {
+      "query": "Penguin or Robin |~ not Penguin",
+      "expected": {
+        "preferential": false,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "reasoning by cases: rank(Penguin or Robin) = 0 and every rank-0 default rules out the Penguin case. Countermodel for preferential: typical bird at level 0, a penguin at level 1, a robin at level 2"
+    },
+    {
+      "query": "Penguin and Robin |~ not Flies",
+      "expected": {
+        "preferential": false,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "needs RM. Countermodel for preferential: a penguin that does not fly at level 1, a flying penguin robin at level 2"
+    },
+    {
+      "query": "Penguin |~ HasWings",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "drowning: rational closure drops all of rank 0 for Penguin"
+    },
+    {
+      "query": "Penguin |~ Migrates",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived",
+      "note": "the default Bird and Flies |~ Migrates is kept for Penguin by every closure but says nothing about birds that do not fly"
+    },
+    {
+      "query": "Penguin |~ Flies",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "Bird |~ not Bat",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived",
+      "note": "no closure may invent a disjointness"
+    },
+    {
+      "query": "Penguin |~ Nothing",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived"
+    }
+  ],
+  "note": "Preferential closure satisfies Ref, LLE, RW, And, Or, CM and Cut but not RM. Each '01111' query needs RM or the ranking, and has a countermodel for preferential closure in its note.",
+  "ontology": "preferential-vs-rational.ofn"
+}

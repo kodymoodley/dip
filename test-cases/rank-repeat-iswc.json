@@ -1,0 +1,78 @@
+{
+  "id": "rank-repeat-iswc",
+  "title": "Ranking must repeat after moving totally exceptional axioms to the TBox",
+  "source": "Casini et al. 2015 (ISWC), Example 2",
+  "consistent": true,
+  "ranking": {
+    "ranks": [],
+    "infinite": [
+      "F SubClassOf r some C",
+      "C SubClassOf not D",
+      "C SubClassOf E"
+    ]
+  },
+  "conceptRanks": {
+    "C": "infinite",
+    "F": "infinite",
+    "E": 0
+  },
+  "entailments": [
+    {
+      "query": "F |~ Nothing",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "paper",
+      "note": "the paper ends with F SubClassOf Nothing in the TBox"
+    },
+    {
+      "query": "C |~ Nothing",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "paper"
+    },
+    {
+      "query": "F SubClassOf Nothing",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "paper"
+    },
+    {
+      "query": "E |~ D",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived: classical consequence of the TBox"
+    },
+    {
+      "query": "E |~ Nothing",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived: E is satisfiable"
+    }
+  ],
+  "ontology": "rank-repeat-iswc.ofn"
+}

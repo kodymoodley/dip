@@ -1,0 +1,93 @@
+{
+  "id": "rank-repeat-tocl",
+  "title": "Ranking must repeat: an existential restriction over a totally exceptional class",
+  "source": "Britz et al. 2020 (TOCL), Example 4",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "B SubClassOf C"
+      ]
+    ],
+    "infinite": [
+      "A SubClassOf D",
+      "E SubClassOf r some A"
+    ]
+  },
+  "conceptRanks": {
+    "B": 0,
+    "A": "infinite",
+    "E": "infinite"
+  },
+  "entailments": [
+    {
+      "query": "E |~ Nothing",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "paper",
+      "note": "E SubClassOf r some A moves to the TBox and A is unsatisfiable"
+    },
+    {
+      "query": "E SubClassOf Nothing",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "paper"
+    },
+    {
+      "query": "A |~ Nothing",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "paper"
+    },
+    {
+      "query": "B |~ C",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "paper",
+      "note": "B SubClassOf C keeps rank 0"
+    },
+    {
+      "query": "B |~ not A",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived: A is unsatisfiable"
+    },
+    {
+      "query": "B SubClassOf C",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived: not a classical consequence"
+    }
+  ],
+  "ontology": "rank-repeat-tocl.ofn"
+}

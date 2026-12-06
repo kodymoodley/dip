@@ -1,0 +1,16 @@
+Prefix(:=<http://example.org/dip/abox-strength-order-fails#>)
+Prefix(owl:=<http://www.w3.org/2002/07/owl#>)
+Prefix(xsd:=<http://www.w3.org/2001/XMLSchema#>)
+Prefix(dip:=<http://cair.org.za/>)
+
+Ontology(<http://example.org/dip/abox-strength-order-fails>
+Declaration(Class(:Bird)) Declaration(Class(:Penguin)) Declaration(Class(:Flies)) Declaration(Class(:Fish)) Declaration(Class(:Swims)) Declaration(ObjectProperty(:eats)) Declaration(NamedIndividual(:a)) Declaration(NamedIndividual(:b))
+SubClassOf(:Penguin :Bird)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :Bird :Flies)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :Bird ObjectAllValuesFrom(:eats ObjectComplementOf(:Swims)))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :Fish :Swims)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :Penguin ObjectComplementOf(:Flies))
+ClassAssertion(:Penguin :a)
+ClassAssertion(:Fish :b)
+ObjectPropertyAssertion(:eats :a :b)
+)

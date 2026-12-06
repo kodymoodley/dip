@@ -1,0 +1,15 @@
+Prefix(:=<http://example.org/dip/relevant-fails-or#>)
+Prefix(owl:=<http://www.w3.org/2002/07/owl#>)
+Prefix(xsd:=<http://www.w3.org/2001/XMLSchema#>)
+Prefix(dip:=<http://cair.org.za/>)
+
+Ontology(<http://example.org/dip/relevant-fails-or>
+Declaration(Class(:B)) Declaration(Class(:C1)) Declaration(Class(:C2)) Declaration(Class(:F)) Declaration(Class(:G))
+SubClassOf(:C1 :B)
+SubClassOf(:C2 :B)
+DisjointClasses(:C1 :C2)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :B :F)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :B :G)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :C1 ObjectComplementOf(:F))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :C2 ObjectComplementOf(:G))
+)

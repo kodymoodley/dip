@@ -1,0 +1,8 @@
+{
+  "id": "inconsistent-tbox",
+  "title": "The classical part is inconsistent",
+  "source": "hand-written",
+  "consistent": false,
+  "ontology": "inconsistent-tbox.ofn",
+  "note": "Written as Thing SubClassOf A and Thing SubClassOf not A because HermiT 1.4.5 crashes on SubClassOf(owl:Thing owl:Nothing). The library must not crash on that axiom."
+}

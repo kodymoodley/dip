@@ -1,0 +1,7 @@
+{
+  "id": "abox-inconsistent",
+  "title": "An instance of a totally exceptional class",
+  "source": "hand-written",
+  "consistent": false,
+  "ontology": "abox-inconsistent.ofn"
+}

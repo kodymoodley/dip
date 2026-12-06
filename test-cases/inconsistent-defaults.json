@@ -1,0 +1,8 @@
+{
+  "id": "inconsistent-defaults",
+  "title": "Defaults that contradict each other for every element",
+  "source": "hand-written",
+  "consistent": false,
+  "note": "Thing is exceptional at every level, so both defaults become strict and the TBox is inconsistent",
+  "ontology": "inconsistent-defaults.ofn"
+}

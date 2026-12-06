@@ -1,0 +1,13 @@
+Prefix(:=<http://example.org/dip/abox-rm-counterexample#>)
+Prefix(owl:=<http://www.w3.org/2002/07/owl#>)
+Prefix(xsd:=<http://www.w3.org/2001/XMLSchema#>)
+Prefix(dip:=<http://cair.org.za/>)
+
+Ontology(<http://example.org/dip/abox-rm-counterexample>
+Declaration(Class(:A)) Declaration(Class(:B)) Declaration(ObjectProperty(:r)) Declaration(NamedIndividual(:a)) Declaration(NamedIndividual(:b))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) owl:Thing ObjectIntersectionOf(:A ObjectAllValuesFrom(:r ObjectComplementOf(:A))))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) owl:Thing :B)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) ObjectComplementOf(:A) ObjectComplementOf(:B))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) ObjectComplementOf(ObjectAllValuesFrom(:r ObjectComplementOf(:A))) :B)
+ObjectPropertyAssertion(:r :a :b)
+)

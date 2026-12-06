@@ -1,0 +1,13 @@
+Prefix(:=<http://example.org/dip/drowning-penguins#>)
+Prefix(owl:=<http://www.w3.org/2002/07/owl#>)
+Prefix(xsd:=<http://www.w3.org/2001/XMLSchema#>)
+Prefix(dip:=<http://cair.org.za/>)
+
+Ontology(<http://example.org/dip/drowning-penguins>
+Declaration(Class(:Bird)) Declaration(Class(:Penguin)) Declaration(Class(:Robin)) Declaration(Class(:Flies)) Declaration(Class(:HasWings))
+SubClassOf(:Penguin :Bird)
+SubClassOf(:Robin :Bird)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :Bird :Flies)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :Bird :HasWings)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :Penguin ObjectComplementOf(:Flies))
+)

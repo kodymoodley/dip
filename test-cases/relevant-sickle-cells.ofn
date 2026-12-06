@@ -1,0 +1,17 @@
+Prefix(:=<http://example.org/dip/relevant-sickle-cells#>)
+Prefix(owl:=<http://www.w3.org/2002/07/owl#>)
+Prefix(xsd:=<http://www.w3.org/2001/XMLSchema#>)
+Prefix(dip:=<http://cair.org.za/>)
+
+Ontology(<http://example.org/dip/relevant-sickle-cells>
+Declaration(Class(:VRBC)) Declaration(Class(:ARBC)) Declaration(Class(:MRBC)) Declaration(Class(:MSC)) Declaration(Class(:BC))
+Declaration(ObjectProperty(:hasCM)) Declaration(ObjectProperty(:hasN)) Declaration(ObjectProperty(:hasS))
+SubClassOf(:ARBC :VRBC)
+SubClassOf(:MRBC :VRBC)
+SubClassOf(:MSC :MRBC)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :VRBC ObjectSomeValuesFrom(:hasCM owl:Thing))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :VRBC ObjectSomeValuesFrom(:hasN owl:Thing))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :MRBC ObjectComplementOf(ObjectSomeValuesFrom(:hasN owl:Thing)))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :MRBC ObjectSomeValuesFrom(:hasS :BC))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :MSC ObjectComplementOf(ObjectSomeValuesFrom(:hasS :BC)))
+)

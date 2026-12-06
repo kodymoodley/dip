@@ -1,0 +1,103 @@
+{
+  "id": "lc-cardinality",
+  "title": "Lexicographic closure keeps the largest compatible set in a rank, not just any maximal one",
+  "source": "hand-written; RelC Definition 7",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "C SubClassOf A",
+        "C SubClassOf B",
+        "C SubClassOf E"
+      ]
+    ],
+    "infinite": []
+  },
+  "conceptRanks": {
+    "C": 0,
+    "X": 1,
+    "X and A": 1
+  },
+  "entailments": [
+    {
+      "query": "X |~ B",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "the maximal compatible sets are {C |~ B, C |~ E} and {C |~ A}; only the first has the most defaults. An implementation that keeps every maximal set by inclusion gets false"
+    },
+    {
+      "query": "X |~ B and E",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "X |~ not A",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "X |~ A",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "X |~ Nothing",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "C |~ A and B and E",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "C |~ not X",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    }
+  ],
+  "note": "X-justifications are {C |~ A, C |~ B} and {C |~ A, C |~ E}, all of rank 0, so both relevant closures drop all three defaults.",
+  "ontology": "lc-cardinality.ofn"
+}

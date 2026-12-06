@@ -1,0 +1,102 @@
+{
+  "id": "issue-1-special-penguin",
+  "title": "Three ranks: penguins do not fly, special penguins do (GitHub issue #1 of the legacy repository)",
+  "source": "legacy repository issue #1 (2024): the legacy plugin put all four defaults on rank 0",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "Bird SubClassOf Fly",
+        "Bird SubClassOf Wings"
+      ],
+      [
+        "Penguin SubClassOf not Fly"
+      ],
+      [
+        "SpecialPenguin SubClassOf Fly"
+      ]
+    ],
+    "infinite": []
+  },
+  "conceptRanks": {
+    "Bird": 0,
+    "Robin": 0,
+    "Penguin": 1,
+    "SpecialPenguin": 2
+  },
+  "ontology": "issue-1-special-penguin.ofn",
+  "entailments": [
+    {
+      "query": "SpecialPenguin |~ Fly",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "a default of the knowledge base"
+    },
+    {
+      "query": "SpecialPenguin |~ Wings",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "drowned in rational closure: rank 2 keeps only SpecialPenguin |~ Fly. The only SpecialPenguin-justification is {Penguin |~ not Fly, SpecialPenguin |~ Fly}, so Bird |~ Wings is kept"
+    },
+    {
+      "query": "Penguin |~ Wings",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "drowned in rational closure; the only Penguin-justification is {Bird |~ Fly, Penguin |~ not Fly}"
+    },
+    {
+      "query": "Robin |~ Fly",
+      "expected": {
+        "preferential": false,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "a subclass inherits the typical properties of Bird (needs RM)"
+    },
+    {
+      "query": "Penguin |~ not SpecialPenguin",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "a least penguin that was a special penguin would also be a least special penguin, and so would both fly and not fly. Holds even in preferential closure"
+    },
+    {
+      "query": "Bird |~ not Penguin",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "the least birds fly, and penguins usually do not"
+    }
+  ]
+}

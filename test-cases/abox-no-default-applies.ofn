@@ -1,0 +1,14 @@
+Prefix(:=<http://example.org/dip/abox-no-default-applies#>)
+Prefix(owl:=<http://www.w3.org/2002/07/owl#>)
+Prefix(xsd:=<http://www.w3.org/2001/XMLSchema#>)
+Prefix(dip:=<http://cair.org.za/>)
+
+Ontology(<http://example.org/dip/abox-no-default-applies>
+Declaration(Class(:Bird)) Declaration(Class(:Penguin)) Declaration(Class(:Flies)) Declaration(Class(:HasWings)) Declaration(NamedIndividual(:p))
+SubClassOf(:Penguin :Bird)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :Bird :Flies)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :Bird :HasWings)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :Penguin ObjectComplementOf(:Flies))
+ClassAssertion(:Penguin :p)
+ClassAssertion(:Flies :p)
+)

@@ -1,0 +1,12 @@
+Prefix(:=<http://example.org/dip/rc-meningitis#>)
+Prefix(owl:=<http://www.w3.org/2002/07/owl#>)
+Prefix(xsd:=<http://www.w3.org/2001/XMLSchema#>)
+Prefix(dip:=<http://cair.org.za/>)
+
+Ontology(<http://example.org/dip/rc-meningitis>
+Declaration(Class(:Men)) Declaration(Class(:BactMen)) Declaration(Class(:VirMen)) Declaration(Class(:Fatal))
+SubClassOf(:BactMen :Men)
+SubClassOf(:VirMen :Men)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :Men ObjectComplementOf(:Fatal))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :BactMen :Fatal)
+)

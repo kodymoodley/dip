@@ -1,0 +1,84 @@
+{
+  "id": "relevant-local-justifications",
+  "title": "Justifications must use the local exceptionality check",
+  "source": "hand-written; Casini et al. 2014 (Relevant Closure), Definition 3 and Corollary 1",
+  "consistent": true,
+  "note": "{E |~ F, C |~ r only (not F)} makes C unsatisfiable in the classical translation, because the classical E SubClassOf F also applies to the r-successor. It is not a C-justification, because materialisations apply only to the element itself. The only C-justification is {B |~ H, C |~ not H}.",
+  "ranking": {
+    "ranks": [
+      [
+        "E SubClassOf F",
+        "B SubClassOf H"
+      ],
+      [
+        "C SubClassOf r only (not F)",
+        "C SubClassOf not H"
+      ]
+    ],
+    "infinite": []
+  },
+  "conceptRanks": {
+    "B": 0,
+    "E": 0,
+    "C": 1
+  },
+  "entailments": [
+    {
+      "query": "C |~ F",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "E |~ F is in no C-justification, so the relevant closures keep it"
+    },
+    {
+      "query": "C |~ not H",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "C |~ r only (not F)",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "C |~ H",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "C |~ Nothing",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived"
+    }
+  ],
+  "ontology": "relevant-local-justifications.ofn"
+}

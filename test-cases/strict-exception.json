@@ -1,0 +1,67 @@
+{
+  "id": "strict-exception",
+  "title": "A class that is an exception through a strict axiom (regression for the legacy bug fixed in d21e937 and 75dd820)",
+  "source": "hand-written",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "Bird SubClassOf Flies",
+        "Bird SubClassOf HasFeathers"
+      ]
+    ],
+    "infinite": []
+  },
+  "conceptRanks": {
+    "Bird": 0,
+    "Penguin": 1
+  },
+  "entailments": [
+    {
+      "query": "Penguin |~ HasFeathers",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "rational: rank 0 is dropped as a whole; the only Penguin-justification is {Bird SubClassOf Flies}"
+    },
+    {
+      "query": "Penguin |~ Flies",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "Penguin |~ not Flies",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived: classical consequence of the TBox"
+    },
+    {
+      "query": "Bird |~ not Penguin",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    }
+  ],
+  "ontology": "strict-exception.ofn"
+}

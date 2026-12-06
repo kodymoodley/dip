@@ -1,0 +1,12 @@
+Prefix(:=<http://example.org/dip/rc-students#>)
+Prefix(owl:=<http://www.w3.org/2002/07/owl#>)
+Prefix(xsd:=<http://www.w3.org/2001/XMLSchema#>)
+Prefix(dip:=<http://cair.org.za/>)
+
+Ontology(<http://example.org/dip/rc-students>
+Declaration(Class(:Student)) Declaration(Class(:EmpStud)) Declaration(Class(:Parent)) Declaration(Class(:Tax)) Declaration(ObjectProperty(:pays))
+SubClassOf(:EmpStud :Student)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :Student ObjectComplementOf(ObjectSomeValuesFrom(:pays :Tax)))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :EmpStud ObjectSomeValuesFrom(:pays :Tax))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) ObjectIntersectionOf(:EmpStud :Parent) ObjectComplementOf(ObjectSomeValuesFrom(:pays :Tax)))
+)

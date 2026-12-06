@@ -1,0 +1,53 @@
+{
+  "id": "complex-antecedent",
+  "title": "A defeasible axiom with a complex left-hand side",
+  "source": "hand-written",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "Bird SubClassOf Flies"
+      ],
+      [
+        "Bird and (livesIn some Antarctica) SubClassOf not Flies"
+      ]
+    ],
+    "infinite": []
+  },
+  "entailments": [
+    {
+      "query": "Bird and (livesIn some Antarctica) |~ not Flies",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "Bird |~ not (livesIn some Antarctica)",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "Bird |~ Flies",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    }
+  ],
+  "ontology": "complex-antecedent.ofn"
+}

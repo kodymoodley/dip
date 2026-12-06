@@ -1,0 +1,130 @@
+{
+  "id": "lc-tie-lower-rank",
+  "title": "A tie at the highest rank is decided by the counts of the lower ranks",
+  "source": "hand-written; RelC Definition 7 (the count vectors are compared as a whole)",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "C SubClassOf A",
+        "C SubClassOf B",
+        "C SubClassOf G"
+      ],
+      [
+        "Y SubClassOf P",
+        "Y SubClassOf Q"
+      ]
+    ],
+    "infinite": []
+  },
+  "conceptRanks": {
+    "C": 0,
+    "Y": 1,
+    "Z": 2
+  },
+  "entailments": [
+    {
+      "query": "Z |~ P",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "rank 1 allows {Y |~ P} or {Y |~ Q}. With P, rank 0 keeps {C |~ B, C |~ G}; with Q only one of them. Count vectors (1, 2) against (1, 1), so the only basis is {Y |~ P, C |~ B, C |~ G}. An implementation that maximises rank 0 separately for each rank-1 choice keeps a Q basis and gets false"
+    },
+    {
+      "query": "Z |~ B and G",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "Z |~ not Q",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "Z |~ Q",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "Z |~ A",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "Z |~ Nothing",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "Y |~ P and Q",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "Y |~ B",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "the only Y-justification is {C |~ A}"
+    },
+    {
+      "query": "Y |~ not Z",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    }
+  ],
+  "note": "Z-justifications: {C |~ A}, {Y |~ P, Y |~ Q} and {Y |~ Q, C |~ B, C |~ G}. Both relevant closures remove every default.",
+  "ontology": "lc-tie-lower-rank.ofn"
+}

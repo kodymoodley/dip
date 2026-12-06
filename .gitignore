@@ -1,0 +1,15 @@
+# Build output
+target/
+
+# Local instructions for Claude Code; not part of the project
+CLAUDE.md
+.claude/
+
+# IDE and OS files
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+.DS_Store

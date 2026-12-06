@@ -1,0 +1,80 @@
+{
+  "id": "boss-worker",
+  "title": "Known limitation: defaults are not applied to role successors",
+  "source": "Britz et al. 2020 (TOCL), Section 5.2, citing Pensel and Turhan",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "Worker SubClassOf hasSuperior some Boss"
+      ],
+      [
+        "Boss SubClassOf Responsible"
+      ]
+    ],
+    "infinite": []
+  },
+  "conceptRanks": {
+    "Worker": 0,
+    "Boss": 1
+  },
+  "entailments": [
+    {
+      "query": "Worker |~ hasSuperior some (Boss and Responsible)",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "paper",
+      "note": "rational closure cannot conclude this (paper); the other closures also apply materialisations to the query element only"
+    },
+    {
+      "query": "Worker |~ hasSuperior some Boss",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "Boss |~ Responsible",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "Worker |~ Nothing",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived: typical workers exist"
+    },
+    {
+      "query": "Boss |~ hasSuperior some Boss",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived: the TBox forbids it"
+    }
+  ],
+  "ontology": "boss-worker.ofn"
+}

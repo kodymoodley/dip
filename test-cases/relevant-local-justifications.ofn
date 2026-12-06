@@ -1,0 +1,15 @@
+Prefix(:=<http://example.org/dip/relevant-local-justifications#>)
+Prefix(owl:=<http://www.w3.org/2002/07/owl#>)
+Prefix(xsd:=<http://www.w3.org/2001/XMLSchema#>)
+Prefix(dip:=<http://cair.org.za/>)
+
+Ontology(<http://example.org/dip/relevant-local-justifications>
+Declaration(Class(:B)) Declaration(Class(:C)) Declaration(Class(:E)) Declaration(Class(:F)) Declaration(Class(:H)) Declaration(ObjectProperty(:r))
+SubClassOf(:C :B)
+SubClassOf(:C :E)
+SubClassOf(:C ObjectSomeValuesFrom(:r :E))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :E :F)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :B :H)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :C ObjectAllValuesFrom(:r ObjectComplementOf(:F)))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :C ObjectComplementOf(:H))
+)

@@ -1,0 +1,132 @@
+{
+  "id": "relevant-fails-or",
+  "title": "Basic and minimal relevant closure fail Or",
+  "source": "hand-written counterexample for RelC Proposition 4, which states the failure without an example",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "B SubClassOf F",
+        "B SubClassOf G"
+      ],
+      [
+        "C1 SubClassOf not F",
+        "C2 SubClassOf not G"
+      ]
+    ],
+    "infinite": []
+  },
+  "conceptRanks": {
+    "B": 0,
+    "C1": 1,
+    "C2": 1,
+    "C1 or C2": 1
+  },
+  "entailments": [
+    {
+      "query": "C1 |~ F or G",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "Or premise 1: the only C1-justification is {B |~ F, C1 |~ not F}, so B |~ G is kept"
+    },
+    {
+      "query": "C2 |~ F or G",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "Or premise 2, symmetric"
+    },
+    {
+      "query": "C1 or C2 |~ F or G",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "Or conclusion. The only (C1 or C2)-justification contains all four defaults, so both relevant closures remove B |~ F and B |~ G. Lexicographic closure satisfies Or: its two bases keep one of them each"
+    },
+    {
+      "query": "C1 or C2 |~ F",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "C1 |~ G",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "C1 |~ not F",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "C1 or C2 |~ not F or not G",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "preferential: RW and Or"
+    },
+    {
+      "query": "B |~ not C1 and not C2",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "C1 or C2 |~ Nothing",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived"
+    }
+  ],
+  "note": "Both relevant closures derive C1 |~ F or G and C2 |~ F or G but not C1 or C2 |~ F or G.",
+  "ontology": "relevant-fails-or.ofn"
+}

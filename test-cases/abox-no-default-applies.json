@@ -1,0 +1,49 @@
+{
+  "id": "abox-no-default-applies",
+  "title": "An individual that violates every rank of defaults gets none of them",
+  "source": "hand-written",
+  "consistent": true,
+  "abox": {
+    "extensions": {
+      "rational": 1,
+      "basicRelevant": 1,
+      "minimalRelevant": 1,
+      "lexicographic": 1
+    },
+    "instances": [
+      {
+        "individual": "p",
+        "class": "HasWings",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "inSome": {
+          "rational": false,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "p",
+        "class": "Flies",
+        "inEvery": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      }
+    ]
+  },
+  "ontology": "abox-no-default-applies.ofn"
+}

@@ -1,0 +1,10 @@
+Prefix(:=<http://example.org/dip/inconsistent-defaults#>)
+Prefix(owl:=<http://www.w3.org/2002/07/owl#>)
+Prefix(xsd:=<http://www.w3.org/2001/XMLSchema#>)
+Prefix(dip:=<http://cair.org.za/>)
+
+Ontology(<http://example.org/dip/inconsistent-defaults>
+Declaration(Class(:A))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) owl:Thing :A)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) owl:Thing ObjectComplementOf(:A))
+)

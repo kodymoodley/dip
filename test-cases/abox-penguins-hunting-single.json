@@ -1,0 +1,81 @@
+{
+  "id": "abox-penguins-hunting-single",
+  "title": "Penguins and birds hunting different prey: one extension",
+  "source": "Casini et al. 2013 (Rational Closure for the ABox), Example 3",
+  "consistent": true,
+  "abox": {
+    "extensions": {
+      "rational": 1,
+      "basicRelevant": 1,
+      "minimalRelevant": 1,
+      "lexicographic": 1
+    },
+    "instances": [
+      {
+        "individual": "a",
+        "class": "not Flies",
+        "inEvery": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "b",
+        "class": "Flies",
+        "inEvery": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "c",
+        "class": "Fish",
+        "inEvery": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "d",
+        "class": "Insect",
+        "inEvery": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      }
+    ]
+  },
+  "ontology": "abox-penguins-hunting-single.ofn"
+}

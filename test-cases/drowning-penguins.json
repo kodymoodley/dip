@@ -1,0 +1,85 @@
+{
+  "id": "drowning-penguins",
+  "title": "Drowning problem: penguins lose the wings default under rational closure",
+  "source": "Britz et al. 2020 (TOCL), end of Section 5.2",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "Bird SubClassOf Flies",
+        "Bird SubClassOf HasWings"
+      ],
+      [
+        "Penguin SubClassOf not Flies"
+      ]
+    ],
+    "infinite": []
+  },
+  "conceptRanks": {
+    "Bird": 0,
+    "Robin": 0,
+    "Penguin": 1
+  },
+  "entailments": [
+    {
+      "query": "Robin |~ HasWings",
+      "expected": {
+        "preferential": false,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "paper",
+      "note": "preferential: no. Countermodel: a typical bird with wings at the lowest level, and a robin without wings one level up."
+    },
+    {
+      "query": "Penguin |~ HasWings",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "paper",
+      "note": "rational: no (paper); lexicographic and relevant closures overcome this (paper names them)"
+    },
+    {
+      "query": "Penguin |~ not Flies",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "Robin |~ not Penguin",
+      "expected": {
+        "preferential": false,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "preferential: no. Countermodel: a typical bird at the lowest level, and one level up a non-flying robin that is also a penguin."
+    },
+    {
+      "query": "Penguin and HasWings |~ not Flies",
+      "expected": {
+        "preferential": false,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "preferential: no, because preferential closure lacks RM. Countermodel: a typical bird; one level up a non-flying penguin without wings; two levels up a flying penguin with wings."
+    }
+  ],
+  "ontology": "drowning-penguins.ofn"
+}

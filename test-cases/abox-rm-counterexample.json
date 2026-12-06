@@ -1,0 +1,63 @@
+{
+  "id": "abox-rm-counterexample",
+  "title": "The knowledge base from the proof of Proposition 4 (rational monotonicity)",
+  "source": "Casini et al. 2013 (Rational Closure for the ABox), proof of Proposition 4",
+  "consistent": true,
+  "note": "The paper states that A(a) does not follow under the order (b, a). Applying Definition 6 step by step, the order (b, a) gives delta_0(b) and then delta_1(a), and delta_1(a) together with A(b) and r(a, b) gives B(a) and then A(a). The expected values below follow Definition 6. This needs a decision: see the audit report.",
+  "ranking": {
+    "ranks": [
+      [
+        "Thing SubClassOf A and (r only (not A))",
+        "Thing SubClassOf B"
+      ],
+      [
+        "not A SubClassOf not B",
+        "not (r only (not A)) SubClassOf B"
+      ]
+    ],
+    "infinite": []
+  },
+  "abox": {
+    "extensions": {
+      "rational": 2,
+      "basicRelevant": 2,
+      "minimalRelevant": 2,
+      "lexicographic": 2
+    },
+    "instances": [
+      {
+        "individual": "a",
+        "class": "B",
+        "inEvery": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "a",
+        "class": "A",
+        "inEvery": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      }
+    ]
+  },
+  "ontology": "abox-rm-counterexample.ofn"
+}

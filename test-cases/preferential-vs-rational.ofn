@@ -1,0 +1,15 @@
+Prefix(:=<http://example.org/dip/preferential-vs-rational#>)
+Prefix(owl:=<http://www.w3.org/2002/07/owl#>)
+Prefix(xsd:=<http://www.w3.org/2001/XMLSchema#>)
+Prefix(dip:=<http://cair.org.za/>)
+
+Ontology(<http://example.org/dip/preferential-vs-rational>
+Declaration(Class(:Bird)) Declaration(Class(:Penguin)) Declaration(Class(:Robin)) Declaration(Class(:Bat)) Declaration(Class(:Flies)) Declaration(Class(:HasWings)) Declaration(Class(:Migrates)) Declaration(Class(:Red))
+SubClassOf(:Penguin :Bird)
+SubClassOf(:Robin :Bird)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :Bird :Flies)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :Bird :HasWings)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :Penguin ObjectComplementOf(:Flies))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :Bat :Flies)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) ObjectIntersectionOf(:Bird :Flies) :Migrates)
+)

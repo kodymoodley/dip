@@ -1,0 +1,134 @@
+{
+  "id": "abox-penguins-hunting",
+  "title": "Penguins and birds hunting the same prey: two extensions",
+  "source": "Casini et al. 2013 (Rational Closure for the ABox), Example 2",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "Bird SubClassOf Flies",
+        "Bird SubClassOf hunts only Insect"
+      ],
+      [
+        "Penguin SubClassOf not Flies",
+        "Penguin SubClassOf hunts only Fish"
+      ]
+    ],
+    "infinite": []
+  },
+  "entailments": [
+    {
+      "query": "Penguin |~ hunts only Fish",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "Bird |~ Flies",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    }
+  ],
+  "abox": {
+    "extensions": {
+      "rational": 2,
+      "basicRelevant": 2,
+      "minimalRelevant": 2,
+      "lexicographic": 2
+    },
+    "instances": [
+      {
+        "individual": "a",
+        "class": "not Flies",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "b",
+        "class": "Flies",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "c",
+        "class": "Fish",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "c",
+        "class": "Insect",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "a",
+        "class": "Bird",
+        "inEvery": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      }
+    ]
+  },
+  "ontology": "abox-penguins-hunting.ofn"
+}

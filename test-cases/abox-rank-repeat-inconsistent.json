@@ -1,0 +1,8 @@
+{
+  "id": "abox-rank-repeat-inconsistent",
+  "title": "An instance of a class that is found unsatisfiable only on the second ranking pass",
+  "source": "hand-written; Britz et al. 2020 (TOCL), Example 4, plus the assertion E(e)",
+  "consistent": false,
+  "note": "E SubClassOf r some A reaches the TBox only on the second pass, and A is unsatisfiable, so E(e) is inconsistent. A single ranking pass would call this knowledge base consistent.",
+  "ontology": "abox-rank-repeat-inconsistent.ofn"
+}

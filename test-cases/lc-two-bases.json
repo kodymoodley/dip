@@ -1,0 +1,67 @@
+{
+  "id": "lc-two-bases",
+  "title": "Two lexicographic bases: conclusions hold only if every basis supports them",
+  "source": "hand-written; shows lexicographic closure is strictly stronger than minimal relevant closure",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "A SubClassOf B",
+        "A SubClassOf C",
+        "A SubClassOf E"
+      ],
+      [
+        "A and X SubClassOf not (B and C)"
+      ]
+    ],
+    "infinite": []
+  },
+  "entailments": [
+    {
+      "query": "A and X |~ E",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "A and X |~ B or C",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "the bases keep {B, E} or {C, E}"
+    },
+    {
+      "query": "A and X |~ B",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "A and X |~ not (B and C)",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    }
+  ],
+  "ontology": "lc-two-bases.ofn"
+}

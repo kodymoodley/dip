@@ -1,0 +1,135 @@
+{
+  "id": "abox-nixon",
+  "title": "Nixon diamond about an individual: a lexicographic tie gives two extensions from one individual",
+  "source": "hand-written (the classic example after Reiter and Criscuolo 1981)",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "Quaker SubClassOf Pacifist",
+        "Republican SubClassOf not Pacifist",
+        "Republican SubClassOf FootballFan"
+      ]
+    ],
+    "infinite": []
+  },
+  "conceptRanks": {
+    "Quaker and Republican": 1
+  },
+  "note": "nixon has no role assertions, so each closure answers as for the concept Quaker and Republican (docs/algorithms.md, Section 7).",
+  "ontology": "abox-nixon.ofn",
+  "entailments": [
+    {
+      "query": "Quaker and Republican |~ FootballFan",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "rank 1 = n + 1, so rational closure applies no defaults; the only justification is {Quaker |~ Pacifist, Republican |~ not Pacifist}"
+    },
+    {
+      "query": "Quaker and Republican |~ Pacifist",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived",
+      "note": "the two lexicographic bases disagree on Pacifist"
+    },
+    {
+      "query": "Quaker |~ Pacifist",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "a default of the knowledge base"
+    }
+  ],
+  "abox": {
+    "extensions": {
+      "rational": 1,
+      "basicRelevant": 1,
+      "minimalRelevant": 1,
+      "lexicographic": 2
+    },
+    "instances": [
+      {
+        "individual": "nixon",
+        "class": "FootballFan",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "inSome": {
+          "rational": false,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "note": "rational closure gives nixon no default"
+      },
+      {
+        "individual": "nixon",
+        "class": "Pacifist",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        },
+        "inSome": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": true
+        },
+        "note": "lexicographic bases {Quaker |~ Pacifist, Republican |~ FootballFan} and {Republican |~ not Pacifist, Republican |~ FootballFan}"
+      },
+      {
+        "individual": "nixon",
+        "class": "not Pacifist",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        },
+        "inSome": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "nixon",
+        "class": "Quaker",
+        "inEvery": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      }
+    ]
+  }
+}

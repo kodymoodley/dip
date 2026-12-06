@@ -1,0 +1,12 @@
+Prefix(:=<http://example.org/dip/rank-repeat-iswc#>)
+Prefix(owl:=<http://www.w3.org/2002/07/owl#>)
+Prefix(xsd:=<http://www.w3.org/2001/XMLSchema#>)
+Prefix(dip:=<http://cair.org.za/>)
+
+Ontology(<http://example.org/dip/rank-repeat-iswc>
+Declaration(Class(:C)) Declaration(Class(:D)) Declaration(Class(:E)) Declaration(Class(:F)) Declaration(ObjectProperty(:r))
+SubClassOf(:E :D)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :F ObjectSomeValuesFrom(:r :C))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :C ObjectComplementOf(:D))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :C :E)
+)

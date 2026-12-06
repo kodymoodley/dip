@@ -1,0 +1,83 @@
+{
+  "id": "rc-meningitis",
+  "title": "Meningitis, bacterial and viral meningitis",
+  "source": "Casini et al. 2015 (ISWC), Examples 1, 3 and 4",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "Men SubClassOf not Fatal"
+      ],
+      [
+        "BactMen SubClassOf Fatal"
+      ]
+    ],
+    "infinite": []
+  },
+  "conceptRanks": {
+    "Men": 0,
+    "VirMen": 0,
+    "BactMen": 1
+  },
+  "entailments": [
+    {
+      "query": "VirMen |~ not Fatal",
+      "expected": {
+        "preferential": false,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "paper",
+      "note": "Example 4; preferential: no (inheritance needs RM). Countermodel: a typical non-fatal meningitis case, and a fatal viral one a level up."
+    },
+    {
+      "query": "BactMen |~ not Fatal",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "paper",
+      "note": "Example 4"
+    },
+    {
+      "query": "BactMen |~ Fatal",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "Men |~ not BactMen",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "rank 0 materialisations"
+    },
+    {
+      "query": "BactMen SubClassOf Fatal",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived: not a classical consequence"
+    }
+  ],
+  "ontology": "rc-meningitis.ofn"
+}

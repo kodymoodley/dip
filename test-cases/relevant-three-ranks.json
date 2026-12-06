@@ -1,0 +1,125 @@
+{
+  "id": "relevant-three-ranks",
+  "title": "Basic relevant closure removes relevant defaults up to the highest lowest-rank, over three ranks",
+  "source": "hand-written; RelC Algorithms 3 and 4",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "C SubClassOf A",
+        "C SubClassOf E"
+      ],
+      [
+        "Y SubClassOf not A",
+        "Y SubClassOf F"
+      ],
+      [
+        "V SubClassOf A",
+        "V SubClassOf G",
+        "V SubClassOf K"
+      ]
+    ],
+    "infinite": []
+  },
+  "conceptRanks": {
+    "C": 0,
+    "Y": 1,
+    "V": 2,
+    "W": 3
+  },
+  "entailments": [
+    {
+      "query": "W |~ A",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "W-justifications: {C |~ A, Y |~ not A} (lowest rank 0), {Y |~ not A, V |~ A} (lowest rank 1) and {V |~ G} (rank 2), so k = 2 and basic relevant closure removes all four relevant defaults. Minimal relevant closure removes C |~ A, Y |~ not A and V |~ G, and keeps V |~ A"
+    },
+    {
+      "query": "W |~ E and F and K",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "the defaults for E, F and K are not relevant to W"
+    },
+    {
+      "query": "W |~ not A",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "W |~ Nothing",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "V |~ A and G and K",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "V-justifications have lowest ranks 0 and 1, so k = 1 and basic relevant closure keeps the relevant rank-2 default V |~ A"
+    },
+    {
+      "query": "V |~ E and F",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "Y |~ E",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "Y |~ not V",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    }
+  ],
+  "note": "The lowest ranks of the W-justifications are 0, 1 and 2. Basic relevant closure removes every relevant default up to rank 2; minimal relevant closure removes one rank of each justification.",
+  "ontology": "relevant-three-ranks.ofn"
+}

@@ -1,0 +1,18 @@
+Prefix(:=<http://example.org/dip/lc-tie-lower-rank#>)
+Prefix(owl:=<http://www.w3.org/2002/07/owl#>)
+Prefix(xsd:=<http://www.w3.org/2001/XMLSchema#>)
+Prefix(dip:=<http://cair.org.za/>)
+
+Ontology(<http://example.org/dip/lc-tie-lower-rank>
+Declaration(Class(:C)) Declaration(Class(:Y)) Declaration(Class(:Z)) Declaration(Class(:A)) Declaration(Class(:B)) Declaration(Class(:G)) Declaration(Class(:P)) Declaration(Class(:Q))
+SubClassOf(:Y :C)
+SubClassOf(:Y ObjectComplementOf(:A))
+SubClassOf(:Z :Y)
+SubClassOf(ObjectIntersectionOf(:Z :P) ObjectComplementOf(:Q))
+SubClassOf(ObjectIntersectionOf(:Z :Q :B) ObjectComplementOf(:G))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :C :A)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :C :B)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :C :G)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :Y :P)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :Y :Q)
+)

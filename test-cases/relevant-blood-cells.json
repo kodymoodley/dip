@@ -1,0 +1,73 @@
+{
+  "id": "relevant-blood-cells",
+  "title": "Red blood cells: rational closure does not inherit the cell membrane, relevant closure does",
+  "source": "Casini et al. 2014 (Relevant Closure), Example 1",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "VRBC SubClassOf hasCM some Thing",
+        "VRBC SubClassOf hasN some Thing"
+      ],
+      [
+        "MRBC SubClassOf not (hasN some Thing)"
+      ]
+    ],
+    "infinite": []
+  },
+  "conceptRanks": {
+    "VRBC": 0,
+    "ARBC": 0,
+    "MRBC": 1
+  },
+  "entailments": [
+    {
+      "query": "ARBC |~ hasCM some Thing",
+      "expected": {
+        "preferential": false,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "paper",
+      "note": "preferential: no (inheritance needs RM). Countermodel: a typical VRBC, and an ARBC without hasCM a level up."
+    },
+    {
+      "query": "MRBC |~ hasCM some Thing",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "paper",
+      "note": "rational: no (paper); basic relevant: yes (paper); minimal relevant and lexicographic: yes by Propositions 2 and 5"
+    },
+    {
+      "query": "MRBC |~ not (hasN some Thing)",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "ARBC |~ hasN some Thing",
+      "expected": {
+        "preferential": false,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "preferential: no (inheritance needs RM). Countermodel: a typical VRBC, and an ARBC without hasN a level up."
+    }
+  ],
+  "ontology": "relevant-blood-cells.ofn"
+}

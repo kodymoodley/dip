@@ -1,0 +1,11 @@
+Prefix(:=<http://example.org/dip/lc-priority#>)
+Prefix(owl:=<http://www.w3.org/2002/07/owl#>)
+Prefix(xsd:=<http://www.w3.org/2001/XMLSchema#>)
+Prefix(dip:=<http://cair.org.za/>)
+
+Ontology(<http://example.org/dip/lc-priority>
+Declaration(Class(:A)) Declaration(Class(:B)) Declaration(Class(:C)) Declaration(Class(:X))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :A :B)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :A :C)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) ObjectIntersectionOf(:A :X) ObjectIntersectionOf(ObjectComplementOf(:B) ObjectComplementOf(:C)))
+)

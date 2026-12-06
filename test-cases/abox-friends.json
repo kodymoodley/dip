@@ -1,0 +1,90 @@
+{
+  "id": "abox-friends",
+  "title": "Order-dependent extensions: unhappy people who make their friends happy",
+  "source": "hand-written",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "Person SubClassOf not Happy",
+        "Person SubClassOf friend only Happy"
+      ]
+    ],
+    "infinite": []
+  },
+  "abox": {
+    "extensions": {
+      "rational": 2,
+      "basicRelevant": 2,
+      "minimalRelevant": 2,
+      "lexicographic": 2
+    },
+    "instances": [
+      {
+        "individual": "bob",
+        "class": "Happy",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "alice",
+        "class": "not Happy",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "bob",
+        "class": "not Happy",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "alice",
+        "class": "Happy",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        },
+        "inSome": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        }
+      }
+    ]
+  },
+  "ontology": "abox-friends.ofn"
+}

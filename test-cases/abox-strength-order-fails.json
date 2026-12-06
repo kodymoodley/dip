@@ -1,0 +1,138 @@
+{
+  "id": "abox-strength-order-fails",
+  "title": "For individuals, the stronger closures do not contain rational closure",
+  "source": "hand-written",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "Bird SubClassOf Flies",
+        "Bird SubClassOf eats only (not Swims)",
+        "Fish SubClassOf Swims"
+      ],
+      [
+        "Penguin SubClassOf not Flies"
+      ]
+    ],
+    "infinite": []
+  },
+  "conceptRanks": {
+    "Penguin": 1,
+    "Fish": 0
+  },
+  "note": "Rational closure gives the penguin a only rank 1, so b gets every default and swims in the only extension. The other closures keep 'Bird |~ eats only (not Swims)' for a. When a goes first, b does not swim, so 'b : Swims' is lost. Giving one individual more defaults can take defaults away from another.",
+  "ontology": "abox-strength-order-fails.ofn",
+  "entailments": [
+    {
+      "query": "Penguin |~ eats only (not Swims)",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "drowned in rational closure; not in the Penguin-justification {Bird |~ Flies, Penguin |~ not Flies}"
+    },
+    {
+      "query": "Fish |~ Swims",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "a default of the knowledge base"
+    },
+    {
+      "query": "Penguin |~ not Flies",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "a default of the knowledge base"
+    }
+  ],
+  "abox": {
+    "extensions": {
+      "rational": 1,
+      "basicRelevant": 2,
+      "minimalRelevant": 2,
+      "lexicographic": 2
+    },
+    "instances": [
+      {
+        "individual": "b",
+        "class": "Swims",
+        "inEvery": {
+          "rational": true,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "note": "in rational closure only: when a goes first in the other closures, a's defaults make b not swim"
+      },
+      {
+        "individual": "b",
+        "class": "not Swims",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        },
+        "inSome": {
+          "rational": false,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "a",
+        "class": "eats only (not Swims)",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        },
+        "inSome": {
+          "rational": false,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "a",
+        "class": "not Flies",
+        "inEvery": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      }
+    ]
+  }
+}

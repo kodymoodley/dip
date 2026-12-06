@@ -1,0 +1,14 @@
+Prefix(:=<http://example.org/dip/abox-friends#>)
+Prefix(owl:=<http://www.w3.org/2002/07/owl#>)
+Prefix(xsd:=<http://www.w3.org/2001/XMLSchema#>)
+Prefix(dip:=<http://cair.org.za/>)
+
+Ontology(<http://example.org/dip/abox-friends>
+Declaration(NamedIndividual(:alice)) Declaration(NamedIndividual(:bob))
+Declaration(Class(:Person)) Declaration(Class(:Happy)) Declaration(ObjectProperty(:friend))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :Person ObjectComplementOf(:Happy))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :Person ObjectAllValuesFrom(:friend :Happy))
+ClassAssertion(:Person :alice)
+ClassAssertion(:Person :bob)
+ObjectPropertyAssertion(:friend :alice :bob)
+)

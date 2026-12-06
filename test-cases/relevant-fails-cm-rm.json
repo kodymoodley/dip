@@ -1,0 +1,167 @@
+{
+  "id": "relevant-fails-cm-rm",
+  "title": "Basic and minimal relevant closure fail cautious monotonicity and rational monotonicity",
+  "source": "hand-written counterexample for RelC Proposition 4, which states the failure without an example",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "B SubClassOf F",
+        "B SubClassOf W"
+      ],
+      [
+        "P SubClassOf S and not F"
+      ]
+    ],
+    "infinite": []
+  },
+  "conceptRanks": {
+    "B": 0,
+    "P": 1,
+    "P and S": 1,
+    "P and U": 1
+  },
+  "entailments": [
+    {
+      "query": "P |~ S",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "CM premise 1"
+    },
+    {
+      "query": "P |~ W",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "CM premise 2 and RM premise. The only P-justification is {B |~ F, P |~ S and not F}, so B |~ W is kept"
+    },
+    {
+      "query": "P and S |~ W",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "CM conclusion. {B |~ F, B |~ W} is a new (P and S)-justification, so both relevant closures now remove B |~ W. Lexicographic closure satisfies CM and keeps it"
+    },
+    {
+      "query": "P |~ not U",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived",
+      "note": "RM premise: not derived in any closure"
+    },
+    {
+      "query": "P and U |~ W",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "RM conclusion; fails for the same reason as the CM conclusion"
+    },
+    {
+      "query": "P |~ not F",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "P and S |~ not F",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "preferential: CM"
+    },
+    {
+      "query": "P and U |~ not F",
+      "expected": {
+        "preferential": false,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "preferential closure fails RM here. Countermodel: a typical bird; a penguin with S at level 1; a flying penguin with U and S but without W at level 2"
+    },
+    {
+      "query": "B |~ not P",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "B |~ W",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "P |~ Nothing",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "P and S |~ Nothing",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived"
+    }
+  ],
+  "note": "Both relevant closures derive P |~ S and P |~ W but not P and S |~ W (CM fails), and derive P |~ W without P |~ not U but not P and U |~ W (RM fails).",
+  "ontology": "relevant-fails-cm-rm.ofn"
+}

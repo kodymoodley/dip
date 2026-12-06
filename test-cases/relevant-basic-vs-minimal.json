@@ -1,0 +1,130 @@
+{
+  "id": "relevant-basic-vs-minimal",
+  "title": "Basic relevant closure removes more than minimal relevant closure",
+  "source": "hand-written; RelC Algorithms 3 and 4",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "C SubClassOf A",
+        "C SubClassOf E"
+      ],
+      [
+        "Y SubClassOf not A",
+        "Y SubClassOf G"
+      ]
+    ],
+    "infinite": []
+  },
+  "conceptRanks": {
+    "C": 0,
+    "Y": 1,
+    "Z": 2
+  },
+  "entailments": [
+    {
+      "query": "Z |~ not A",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "Z-justifications: J1 = {C |~ A, Y |~ not A} (lowest rank 0) and J2 = {Y |~ G} (lowest rank 1). Basic: k = 1, so it removes J1 and J2 entirely. Minimal: removes C |~ A and Y |~ G and keeps Y |~ not A"
+    },
+    {
+      "query": "Z |~ E",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "C |~ E is not relevant to Z"
+    },
+    {
+      "query": "Z |~ A",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "Z |~ Nothing",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "Y |~ not A and G",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived",
+      "note": "the only Y-justification is J1 with k = 0, so basic relevant closure removes only C |~ A and keeps Y |~ not A. An implementation that removes all of J1 gets false here and breaks rational ⊆ basic relevant"
+    },
+    {
+      "query": "Y |~ E",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "Y |~ not Z",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "C |~ not Y",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    },
+    {
+      "query": "C |~ A and E",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    }
+  ],
+  "note": "Shows that basic relevant closure removes the relevant defaults of every rank up to k, while minimal relevant closure removes only the lowest-ranked part of each justification.",
+  "ontology": "relevant-basic-vs-minimal.ofn"
+}
