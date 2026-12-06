@@ -48,20 +48,31 @@ public final class CaseRunner {
   private int checks;
 
   public static void main(String[] args) throws IOException, OWLOntologyCreationException {
-    Path folder = Path.of(args[0]);
-    Set<String> only = Set.copyOf(List.of(args).subList(1, args.length));
     CaseRunner runner = new CaseRunner();
+    runner.runFolder(Path.of(args[0]), Set.copyOf(List.of(args).subList(1, args.length)));
+    System.out.printf("%n%d checks, %d failed%n", runner.checks, runner.failures.size());
+    runner.failures.forEach(f -> System.out.println("FAIL " + f));
+    System.exit(runner.failures.isEmpty() ? 0 : 1);
+  }
+
+  /// Checks every case in `folder` and returns the failed checks, one line each. An empty list
+  /// means every expectation holds.
+  static List<String> failures(Path folder) throws IOException, OWLOntologyCreationException {
+    CaseRunner runner = new CaseRunner();
+    runner.runFolder(folder, Set.of());
+    return List.copyOf(runner.failures);
+  }
+
+  /// Checks the cases in `folder` whose id is in `only`, or every case when `only` is empty.
+  private void runFolder(Path folder, Set<String> only) throws IOException, OWLOntologyCreationException {
     try (Stream<Path> files = Files.list(folder)) {
       for (Path file : files.filter(f -> f.toString().endsWith(".json")).sorted().toList()) {
         JsonNode testCase = new ObjectMapper().readTree(file.toFile());
         if (only.isEmpty() || only.contains(testCase.get("id").asText())) {
-          runner.run(folder, testCase);
+          run(folder, testCase);
         }
       }
     }
-    System.out.printf("%n%d checks, %d failed%n", runner.checks, runner.failures.size());
-    runner.failures.forEach(f -> System.out.println("FAIL " + f));
-    System.exit(runner.failures.isEmpty() ? 0 : 1);
   }
 
   private void run(Path folder, JsonNode testCase) throws OWLOntologyCreationException {

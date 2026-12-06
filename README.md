@@ -24,7 +24,18 @@ Done so far:
 - [reference/](reference): a slow reasoner that follows the definitions step by step and
   checks every answer in `test-cases/`.
 
-Next: the library (`dip-core`) and the command-line tool (`dip-cli`).
+Next: the library (`dip-core`) and the command-line tool (`dip-cli`). Their modules exist
+but are still empty.
+
+## Layout
+
+| Folder | Maven module | What it holds |
+|---|---|---|
+| `dip-core/` | `dip-core` | the library |
+| `dip-cli/` | `dip-cli` | the command-line tool |
+| `reference/` | `dip-reference` | the reference reasoner; used only for testing, never published |
+| `test-cases/` | | ontologies and expected answers |
+| `docs/` | | specification, proofs, audit of the legacy plugin |
 
 ## Marking an axiom as defeasible
 
@@ -37,13 +48,17 @@ SubClassOf(Annotation(<http://cair.org.za/defeasible> "true"^^xsd:boolean) :Bird
 `DisjointClasses` and `EquivalentClasses` can be marked the same way (see
 [docs/algorithms.md](docs/algorithms.md), Section 2).
 
-## Checking the test cases
+## Building
 
-You need JDK 25 on `JAVA_HOME` and Maven.
+You need JDK 25 on `JAVA_HOME`. The Maven wrapper downloads the right Maven version.
 
 ```sh
-bash reference/run.sh
+./mvnw verify                                 # build everything and run all tests, including every test case
+bash reference/run.sh                         # only the test cases, with a line per case
+bash reference/run.sh issue-1-special-penguin # one case
 ```
+
+The code must compile without warnings: the build uses `-Xlint:all -Werror`.
 
 ## Licence
 
