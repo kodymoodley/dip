@@ -7,74 +7,96 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
-import org.semanticweb.HermiT.ReasonerFactory;
 import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClass;
 import org.semanticweb.owlapi.model.OWLClassExpression;
+import org.semanticweb.owlapi.model.OWLDataFactory;
 import org.semanticweb.owlapi.model.OWLDisjointClassesAxiom;
 import org.semanticweb.owlapi.model.OWLDisjointUnionAxiom;
 import org.semanticweb.owlapi.model.OWLEquivalentClassesAxiom;
+import org.semanticweb.owlapi.model.OWLObjectProperty;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyCreationException;
 import org.semanticweb.owlapi.model.OWLSubClassOfAxiom;
 import org.semanticweb.owlapi.reasoner.OWLReasoner;
+import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
+import org.semanticweb.owlapi.reasoner.SimpleConfiguration;
 
-/// Classical entailment (⊨ in docs/algorithms.md) for one fixed set of axioms, decided by HermiT.
+/// Classical entailment (⊨ in docs/algorithms.md) for one fixed set of axioms, decided by an
+/// OWL reasoner that the caller chooses.
 ///
-/// The axioms are loaded into one HermiT reasoner when the instance is made, and every check
-/// uses that reasoner (docs/algorithms.md, Section 8). To check against more axioms, make a new
-/// instance with [#with].
+/// Every defeasible check is reduced to classical checks, so any reasoner that is sound and
+/// complete for the language of the checks will do (docs/algorithms.md, Section 9). The checks
+/// contain the materialisations `¬C ⊔ D`, so that language is at least ALC, even when the
+/// ontology itself is in a smaller language such as EL. [#of] runs a few basic checks first and
+/// rejects a reasoner that gets one wrong.
+///
+/// The axioms are loaded into one reasoner when the instance is made, and every check uses that
+/// reasoner (docs/algorithms.md, Section 8). To check against more axioms, make a new instance
+/// with [#with].
 ///
 /// An inconsistent set of axioms entails everything. This class answers that way instead of
 /// throwing, and [#isConsistent] tells the two cases apart.
 ///
-/// Not thread-safe, because HermiT reasoners are not. Confine each instance to one thread.
+/// Not thread-safe, because OWL reasoners in general are not. Confine each instance to one thread.
 final class ClassicalReasoner {
 
   /// Prefix of the fresh classes used by [#splitClassAxioms]. Nothing outside this class sees them.
   private static final String SPLIT_PREFIX = "urn:io.github.kodymoodley.dip:split#";
 
+  /// Prefix of the names used by [#checkBasicAnswers].
+  private static final String CHECK_PREFIX = "urn:io.github.kodymoodley.dip:check#";
+
+  private final OWLReasonerFactory factory;
   private final Set<OWLAxiom> axioms;
   private final OWLReasoner reasoner;
   private final boolean consistent;
 
-  private ClassicalReasoner(Set<OWLAxiom> axioms) {
+  private ClassicalReasoner(OWLReasonerFactory factory, Set<OWLAxiom> axioms) {
+    this.factory = factory;
     this.axioms = axioms;
     OWLReasoner loaded;
     try {
-      loaded = load(axioms);
+      loaded = load(factory, axioms);
     } catch (RuntimeException asGiven) {
       // HermiT 1.4.5.519 throws a NullPointerException on any class axiom that its simplifier
       // turns into "Thing SubClassOf Nothing", such as SubClassOf(owl:Thing ObjectSomeValuesFrom(r
       // owl:Nothing)). The split form has the same consequences and avoids this
-      // (docs/algorithms.md, Section 9). Retrying covers any other failure the split form avoids.
+      // (docs/algorithms.md, Section 9). Retrying also covers any failure of another reasoner
+      // that the split form avoids.
       try {
-        loaded = load(splitClassAxioms(axioms));
+        loaded = load(factory, splitClassAxioms(axioms));
       } catch (RuntimeException split) {
         split.addSuppressed(asGiven);
-        throw new ReasonerFailureException("HermiT could not load the axioms: " + split.getMessage(), split);
+        throw new ReasonerFailureException(
+            factory.getReasonerName() + " could not load the axioms: " + split.getMessage(), split);
       }
     }
     this.reasoner = loaded;
     this.consistent = ask("checking consistency", reasoner::isConsistent);
   }
 
-  /// A reasoner for the given axioms.
+  /// A reasoner for the given axioms, made by `factory`.
   ///
-  /// @throws ReasonerFailureException if HermiT cannot load the axioms
-  static ClassicalReasoner of(Collection<? extends OWLAxiom> axioms) {
-    return new ClassicalReasoner(Set.copyOf(axioms));
+  /// @throws IllegalArgumentException if the reasoner gets a basic check wrong or cannot answer
+  ///     it, which shows it is not sound and complete for ALC
+  /// @throws ReasonerFailureException if the reasoner cannot load the axioms
+  static ClassicalReasoner of(OWLReasonerFactory factory, Collection<? extends OWLAxiom> axioms) {
+    Objects.requireNonNull(factory, "factory");
+    checkBasicAnswers(factory);
+    return new ClassicalReasoner(factory, Set.copyOf(axioms));
   }
 
-  /// A reasoner for these axioms together with `more`. This instance is not changed.
+  /// A reasoner of the same kind for these axioms together with `more`. This instance is not
+  /// changed.
   ///
-  /// @throws ReasonerFailureException if HermiT cannot load the axioms
+  /// @throws ReasonerFailureException if the reasoner cannot load the axioms
   ClassicalReasoner with(Collection<? extends OWLAxiom> more) {
     Set<OWLAxiom> union = new LinkedHashSet<>(axioms);
     union.addAll(more);
-    return new ClassicalReasoner(Set.copyOf(union));
+    return new ClassicalReasoner(factory, Set.copyOf(union));
   }
 
   /// The axioms this reasoner checks against.
@@ -90,7 +112,7 @@ final class ClassicalReasoner {
   /// Whether some model of the axioms gives the concept an element. Always false when the axioms
   /// are inconsistent.
   ///
-  /// @throws ReasonerFailureException if HermiT fails
+  /// @throws ReasonerFailureException if the reasoner fails
   boolean isSatisfiable(OWLClassExpression concept) {
     Objects.requireNonNull(concept, "concept");
     return consistent && ask("checking whether " + concept + " is satisfiable", () -> reasoner.isSatisfiable(concept));
@@ -98,12 +120,12 @@ final class ClassicalReasoner {
 
   /// Whether the axioms entail `sub ⊑ sup`. Always true when the axioms are inconsistent.
   ///
-  /// @throws ReasonerFailureException if HermiT fails
+  /// @throws ReasonerFailureException if the reasoner fails
   boolean entails(OWLClassExpression sub, OWLClassExpression sup) {
     return !isSatisfiable(Concepts.and(List.of(sub, Concepts.not(sup))));
   }
 
-  private static OWLReasoner load(Set<OWLAxiom> axioms) {
+  private static OWLReasoner load(OWLReasonerFactory factory, Set<OWLAxiom> axioms) {
     OWLOntology ontology;
     try {
       ontology = OWLManager.createOWLOntologyManager().createOntology(axioms);
@@ -111,17 +133,58 @@ final class ClassicalReasoner {
       // Only happens when the ontology name is taken, and a new manager holds no ontologies.
       throw new IllegalStateException("Could not create an ontology in a new manager", e);
     }
-    OWLReasoner reasoner = new ReasonerFactory().createReasoner(ontology);
-    // HermiT does most of its loading work lazily, on the first check.
+    // The default configuration allows names that are not in the ontology, which queries use.
+    OWLReasoner reasoner = factory.createReasoner(ontology, new SimpleConfiguration());
+    // Many reasoners, HermiT among them, do most of their loading work on the first check.
     reasoner.isConsistent();
     return reasoner;
   }
 
-  private static boolean ask(String what, BooleanSupplier check) {
+  private boolean ask(String what, BooleanSupplier check) {
     try {
       return check.getAsBoolean();
     } catch (RuntimeException e) {
-      throw new ReasonerFailureException("HermiT failed while " + what + ": " + e.getMessage(), e);
+      throw new ReasonerFailureException(
+          factory.getReasonerName() + " failed while " + what + ": " + e.getMessage(), e);
+    }
+  }
+
+  /// Asks a reasoner made by `factory` questions whose answers every sound and complete reasoner
+  /// for ALC gets right. They use negation, disjunction, both role restrictions and an
+  /// assertion, as the defeasible checks do. A reasoner that ignores axioms, such as Protégé's
+  /// "None" or OWLAPI's structural reasoner, fails them (legacy finding L19). Passing them does
+  /// not prove that a reasoner is complete.
+  private static void checkBasicAnswers(OWLReasonerFactory factory) {
+    OWLDataFactory df = Concepts.factory();
+    OWLClass a = df.getOWLClass(IRI.create(CHECK_PREFIX + "A"));
+    OWLClass b = df.getOWLClass(IRI.create(CHECK_PREFIX + "B"));
+    OWLClass c = df.getOWLClass(IRI.create(CHECK_PREFIX + "C"));
+    OWLClass d = df.getOWLClass(IRI.create(CHECK_PREFIX + "D"));
+    OWLObjectProperty r = df.getOWLObjectProperty(IRI.create(CHECK_PREFIX + "r"));
+    OWLClassExpression aWithNoCSuccessor = Concepts.and(List.of(a, df.getOWLObjectAllValuesFrom(r, Concepts.not(c))));
+    // The materialisation of A ⊑~ D applied to an A that is not D.
+    OWLClassExpression defaultBroken = Concepts.and(List.of(Concepts.or(List.of(Concepts.not(a), d)), a, Concepts.not(d)));
+    String given = "given A ⊑ ∃r.B and B ⊑ C";
+    try {
+      var tbox = new ClassicalReasoner(factory, Set.of(
+          df.getOWLSubClassOfAxiom(a, df.getOWLObjectSomeValuesFrom(r, b)), df.getOWLSubClassOfAxiom(b, c)));
+      require(factory, tbox.isConsistent(), "said the axioms are inconsistent, " + given);
+      require(factory, tbox.isSatisfiable(a), "said A is unsatisfiable, " + given);
+      require(factory, !tbox.isSatisfiable(aWithNoCSuccessor), "said A ⊓ ∀r.¬C is satisfiable, " + given);
+      require(factory, !tbox.isSatisfiable(defaultBroken), "said (¬A ⊔ D) ⊓ A ⊓ ¬D is satisfiable");
+      var withAssertion = tbox.with(Set.of(
+          df.getOWLClassAssertionAxiom(aWithNoCSuccessor, df.getOWLNamedIndividual(IRI.create(CHECK_PREFIX + "x")))));
+      require(factory, !withAssertion.isConsistent(), "said (A ⊓ ∀r.¬C)(x) is consistent, " + given);
+    } catch (ReasonerFailureException e) {
+      throw new IllegalArgumentException(
+          factory.getReasonerName() + " could not answer a basic check, so DIP cannot use it: " + e.getMessage(), e);
+    }
+  }
+
+  private static void require(OWLReasonerFactory factory, boolean correct, String wrongAnswer) {
+    if (!correct) {
+      throw new IllegalArgumentException(factory.getReasonerName() + " " + wrongAnswer
+          + ". DIP needs a reasoner that is sound and complete for the ontology's language and at least ALC.");
     }
   }
 
