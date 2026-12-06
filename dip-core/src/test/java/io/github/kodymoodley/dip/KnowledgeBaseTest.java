@@ -9,15 +9,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -26,14 +23,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClass;
-import org.semanticweb.owlapi.model.OWLOntology;
-import org.semanticweb.owlapi.model.OWLOntologyCreationException;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 
 class KnowledgeBaseTest {
-
-  /// The shared test cases. Maven runs tests with the module folder as the working directory.
-  private static final Path TEST_CASES = Path.of("..", "test-cases");
 
   private static final OWLClass A = cls("A");
   private static final OWLClass B = cls("B");
@@ -310,9 +302,10 @@ class KnowledgeBaseTest {
     }
 
     @Test
-    void theDisjointAndEquivalentTestCaseGivesSixDefaultsAndFiveStrictAxioms()
-        throws OWLOntologyCreationException {
-      var kb = KnowledgeBase.from(load(TEST_CASES.resolve("defeasible-disjoint-equivalent.ofn")));
+    void theDisjointAndEquivalentTestCaseGivesSixDefaultsAndFiveStrictAxioms() {
+      var kb =
+          KnowledgeBase.from(
+              TestCases.load(TestCases.FOLDER.resolve("defeasible-disjoint-equivalent.ofn")));
       // One default for the Mammal and EggLayer pair, Mammal ⊑~ HasFur, one for the Parent
       // equivalence, and one for each of the three pairs of Cat, Dog and Fish.
       assertThat(kb.defaults()).hasSize(6);
@@ -320,21 +313,11 @@ class KnowledgeBaseTest {
     }
 
     @ParameterizedTest
-    @MethodSource("io.github.kodymoodley.dip.KnowledgeBaseTest#testCaseOntologies")
-    void everyTestCaseOntologyCanBeRead(Path file) throws OWLOntologyCreationException {
-      var kb = KnowledgeBase.from(load(file));
+    @MethodSource("io.github.kodymoodley.dip.TestCases#ontologyFiles")
+    void everyTestCaseOntologyCanBeRead(Path file) {
+      var kb = KnowledgeBase.from(TestCases.load(file));
       assertThat(kb.defaults().size() + kb.strictAxioms().size() + kb.assertions().size())
           .isPositive();
     }
-  }
-
-  static Stream<Path> testCaseOntologies() throws IOException {
-    try (Stream<Path> files = Files.list(TEST_CASES)) {
-      return files.filter(f -> f.toString().endsWith(".ofn")).sorted().toList().stream();
-    }
-  }
-
-  private static OWLOntology load(Path file) throws OWLOntologyCreationException {
-    return OWLManager.createOWLOntologyManager().loadOntologyFromOntologyDocument(file.toFile());
   }
 }

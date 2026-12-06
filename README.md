@@ -25,8 +25,9 @@ Done so far:
   checks every answer in `test-cases/`.
 
 In progress: the library (`dip-core`). So far it can read a knowledge base from an ontology,
-and it has an internal checker for classical entailment that works with any suitable OWL
-reasoner. Ranking and the closures come next, then the public entry point.
+rank its defaults, give the rank of any concept and say whether the knowledge base is
+consistent. Its checks for classical entailment work with any suitable OWL reasoner. The
+closures come next, then the public entry point.
 The command-line tool (`dip-cli`) is still empty.
 
 ## Layout

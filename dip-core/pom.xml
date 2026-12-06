@@ -39,6 +39,12 @@
       <scope>test</scope>
     </dependency>
     <dependency>
+      <!-- Reads the expected answers in test-cases/. -->
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
       <!-- The slow reasoner that follows the definitions; used to check this library's answers. -->
       <groupId>io.github.kodymoodley.dip</groupId>
       <artifactId>dip-reference</artifactId>

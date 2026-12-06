@@ -1,5 +1,6 @@
 package io.github.kodymoodley.dip;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import org.semanticweb.owlapi.model.OWLClassExpression;
@@ -26,6 +27,12 @@ public record Default(OWLClassExpression antecedent, OWLClassExpression conseque
   /// The materialisation `¬antecedent ⊔ consequent` (docs/algorithms.md, Section 1).
   OWLClassExpression materialisation() {
     return Concepts.or(List.of(Concepts.not(antecedent), consequent));
+  }
+
+  /// The conjunction of the materialisations of the defaults, ⊓S̄ in docs/algorithms.md. It is
+  /// `owl:Thing` when there are no defaults (TOCL Definition 25).
+  static OWLClassExpression conjunctionOfMaterialisations(Collection<Default> defaults) {
+    return Concepts.and(defaults.stream().map(Default::materialisation).toList());
   }
 
   /// The strict axiom `antecedent ⊑ consequent`. The ranking adds it to the strict part when the

@@ -1,0 +1,160 @@
+package io.github.kodymoodley.dip;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import org.semanticweb.owlapi.model.OWLAxiom;
+import org.semanticweb.owlapi.model.OWLClassExpression;
+
+/// A knowledge base after ranking, with a classical checker loaded with the strict axioms T* of
+/// the ranking. The closures are answered from here.
+///
+/// Holds a reasoner, so close it when it is no longer needed. Not thread-safe, because the
+/// reasoner is not. Confine each instance to one thread.
+final class RankedKnowledgeBase implements AutoCloseable {
+
+  private final Ranking ranking;
+  private final EntailmentChecker strictChecker;
+  private final boolean consistent;
+
+  private RankedKnowledgeBase(
+      Ranking ranking, EntailmentChecker strictChecker, boolean consistent) {
+    this.ranking = ranking;
+    this.strictChecker = strictChecker;
+    this.consistent = consistent;
+  }
+
+  /// Ranks the knowledge base with `ComputeRanking` (docs/algorithms.md, Section 4) and checks
+  /// whether it is consistent (Section 5).
+  ///
+  /// The outer loop repeats: once the defaults of infinite rank are added to the strict axioms,
+  /// further defaults can turn out to have infinite rank (TOCL Example 4, ISWC Example 2).
+  ///
+  /// @throws NullPointerException if an argument is null
+  /// @throws ReasonerFailureException if the reasoner fails
+  static RankedKnowledgeBase of(KnowledgeBase knowledgeBase, CheckedReasonerFactory factory) {
+    Objects.requireNonNull(knowledgeBase, "knowledgeBase");
+    Objects.requireNonNull(factory, "factory");
+    Set<OWLAxiom> strictAxioms = new LinkedHashSet<>(knowledgeBase.strictAxioms());
+    List<Default> remaining = knowledgeBase.defaults();
+    List<Default> infiniteRank = new ArrayList<>();
+    EntailmentChecker checker = EntailmentChecker.of(factory, strictAxioms);
+    try {
+      while (true) {
+        List<List<Default>> sequence = exceptionalitySequence(checker, remaining);
+        List<Default> totallyExceptional = sequence.getLast();
+        if (totallyExceptional.isEmpty()) {
+          var ranking = new Ranking(strictAxioms, ranksOf(sequence), infiniteRank);
+          return new RankedKnowledgeBase(
+              ranking, checker, isConsistent(checker, knowledgeBase.assertions()));
+        }
+        infiniteRank.addAll(totallyExceptional);
+        List<OWLAxiom> added =
+            totallyExceptional.stream().<OWLAxiom>map(Default::asSubClassOf).toList();
+        strictAxioms.addAll(added);
+        EntailmentChecker next = checker.with(added);
+        checker.close();
+        checker = next;
+        remaining = without(remaining, totallyExceptional);
+      }
+    } catch (RuntimeException e) {
+      checker.close();
+      throw e;
+    }
+  }
+
+  /// The ranking.
+  Ranking ranking() {
+    return ranking;
+  }
+
+  /// Whether the knowledge base is consistent: T* is consistent and, if there are assertions,
+  /// so is T* together with them (docs/algorithms.md, Section 5).
+  boolean isConsistent() {
+    return consistent;
+  }
+
+  /// Whether a set of defaults fits a concept: the concept stays satisfiable with respect to T*
+  /// when the materialisations of the defaults apply to it (docs/algorithms.md, Sections 3 and 7).
+  ///
+  /// @throws ReasonerFailureException if the reasoner fails
+  boolean fits(Collection<Default> defaults, OWLClassExpression concept) {
+    return fits(strictChecker, defaults, concept);
+  }
+
+  /// The rank of a concept: the least i from 0 to n + 1 such that the defaults of rank i and
+  /// higher fit it, or infinite when it is unsatisfiable with respect to T* (docs/algorithms.md,
+  /// Section 4). The defaults of rank n + 1 and higher form the empty set, which fits every
+  /// satisfiable concept.
+  ///
+  /// @throws ReasonerFailureException if the reasoner fails
+  Rank rankOf(OWLClassExpression concept) {
+    Objects.requireNonNull(concept, "concept");
+    if (!strictChecker.isSatisfiable(concept)) {
+      return new Rank.Infinite();
+    }
+    for (int i = 0; i <= ranking.highestRank(); i++) {
+      if (fits(ranking.fromRank(i), concept)) {
+        return new Rank.Finite(i);
+      }
+    }
+    return new Rank.Finite(ranking.highestRank() + 1);
+  }
+
+  /// Disposes of the reasoner. This instance must not be used afterwards.
+  @Override
+  public void close() {
+    strictChecker.close();
+  }
+
+  private static boolean fits(
+      EntailmentChecker checker, Collection<Default> defaults, OWLClassExpression concept) {
+    return checker.isSatisfiable(
+        Concepts.and(List.of(Default.conjunctionOfMaterialisations(defaults), concept)));
+  }
+
+  /// E₀ = `defaults`, Eᵢ₊₁ = the defaults in Eᵢ whose antecedent Eᵢ does not fit, up to and
+  /// including the first Eₘ with Eₘ₊₁ = Eₘ (docs/algorithms.md, Sections 3 and 4).
+  private static List<List<Default>> exceptionalitySequence(
+      EntailmentChecker checker, List<Default> defaults) {
+    List<List<Default>> sequence = new ArrayList<>();
+    sequence.add(defaults);
+    while (true) {
+      List<Default> current = sequence.getLast();
+      List<Default> exceptional =
+          current.stream().filter(d -> !fits(checker, current, d.antecedent())).toList();
+      if (exceptional.size() == current.size()) {
+        return sequence;
+      }
+      sequence.add(exceptional);
+    }
+  }
+
+  /// Dⱼ = Eⱼ \ Eⱼ₊₁ for each j below the last element of the sequence.
+  private static List<List<Default>> ranksOf(List<List<Default>> sequence) {
+    List<List<Default>> ranks = new ArrayList<>();
+    for (int j = 0; j < sequence.size() - 1; j++) {
+      ranks.add(without(sequence.get(j), sequence.get(j + 1)));
+    }
+    return ranks;
+  }
+
+  private static boolean isConsistent(EntailmentChecker strictChecker, Set<OWLAxiom> assertions) {
+    if (!strictChecker.isConsistent() || assertions.isEmpty()) {
+      return strictChecker.isConsistent();
+    }
+    try (var withAssertions = strictChecker.with(assertions)) {
+      return withAssertions.isConsistent();
+    }
+  }
+
+  /// The defaults in `all` that are not in `removed`, in the order of `all`.
+  private static List<Default> without(List<Default> all, List<Default> removed) {
+    Set<Default> toRemove = new HashSet<>(removed);
+    return all.stream().filter(d -> !toRemove.contains(d)).toList();
+  }
+}

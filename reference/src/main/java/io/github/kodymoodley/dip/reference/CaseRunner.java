@@ -15,7 +15,6 @@ import java.util.function.BiPredicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.semanticweb.owlapi.apibinding.OWLManager;
-import org.semanticweb.owlapi.expression.ShortFormEntityChecker;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClassExpression;
@@ -24,9 +23,6 @@ import org.semanticweb.owlapi.model.OWLNamedIndividual;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyCreationException;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
-import org.semanticweb.owlapi.util.BidirectionalShortFormProviderAdapter;
-import org.semanticweb.owlapi.util.SimpleShortFormProvider;
-import org.semanticweb.owlapi.util.mansyntax.ManchesterOWLSyntaxParser;
 
 /// Checks every expectation in a test-case folder against [ReferenceReasoner].
 ///
@@ -83,7 +79,7 @@ public final class CaseRunner {
     OWLOntology ontology =
         manager.loadOntologyFromOntologyDocument(
             folder.resolve(testCase.get("ontology").asText()).toFile());
-    Parser parser = new Parser(ontology);
+    ManchesterParser parser = new ManchesterParser(ontology);
     ReferenceReasoner reasoner =
         new ReferenceReasoner(KnowledgeBase.from(ontology, DEFEASIBLE), new Classical());
     OWLDataFactory df = manager.getOWLDataFactory();
@@ -115,16 +111,20 @@ public final class CaseRunner {
   }
 
   private void checkRanking(
-      String id, JsonNode expected, ReferenceReasoner reasoner, Parser parser, OWLDataFactory df) {
+      String id,
+      JsonNode expected,
+      ReferenceReasoner reasoner,
+      ManchesterParser parser,
+      OWLDataFactory df) {
     List<Set<OWLAxiom>> expectedRanks = new ArrayList<>();
-    expected.get("ranks").forEach(rank -> expectedRanks.add(parser.axioms(rank)));
+    expected.get("ranks").forEach(rank -> expectedRanks.add(axioms(parser, rank)));
     List<Set<OWLAxiom>> actualRanks =
         reasoner.ranking().ranks().stream().map(rank -> axioms(rank, df)).toList();
     check(id, "ranks", expectedRanks, actualRanks);
     check(
         id,
         "infinite rank",
-        parser.axioms(expected.get("infinite")),
+        axioms(parser, expected.get("infinite")),
         axioms(reasoner.ranking().infinite(), df));
   }
 
@@ -132,7 +132,7 @@ public final class CaseRunner {
   /// closures, and both the expected and the computed answers must respect the strength order
   /// in [#CLOSURES]: a query that holds in one closure holds in every later one.
   private void checkEntailment(
-      String id, JsonNode entailment, ReferenceReasoner reasoner, Parser parser) {
+      String id, JsonNode entailment, ReferenceReasoner reasoner, ManchesterParser parser) {
     String query = entailment.get("query").asText();
     boolean defeasible = query.contains("|~");
     String[] sides = defeasible ? query.split("\\|~") : query.split(" SubClassOf ");
@@ -187,7 +187,8 @@ public final class CaseRunner {
   /// Checks the ABox expectations for every closure in [#ABOX_CLOSURES]. Each count and each
   /// instance must name all of them. The strength order is not checked, because it does not
   /// hold for individuals (case `abox-strength-order-fails`).
-  private void checkAbox(String id, JsonNode abox, ReferenceReasoner reasoner, Parser parser) {
+  private void checkAbox(
+      String id, JsonNode abox, ReferenceReasoner reasoner, ManchesterParser parser) {
     Map<String, Set<Set<OWLAxiom>>> extensions = new LinkedHashMap<>();
     ABOX_CLOSURES.forEach(name -> extensions.put(name, reasoner.extensions(aboxClosure(name))));
     checkNames(id, "extensions", abox.get("extensions"), ABOX_CLOSURES);
@@ -229,7 +230,7 @@ public final class CaseRunner {
   /// which `C |~ D` holds (docs/algorithms.md, Section 7). Checked for every defeasible query
   /// whose left-hand side is satisfiable, against the expected answers of the query.
   private void checkAsIndividual(
-      String id, JsonNode entailment, ReferenceReasoner reasoner, Parser parser) {
+      String id, JsonNode entailment, ReferenceReasoner reasoner, ManchesterParser parser) {
     String query = entailment.get("query").asText();
     if (!query.contains("|~")) {
       return;
@@ -290,50 +291,12 @@ public final class CaseRunner {
     }
   }
 
-  /// Parses Manchester syntax against the names used in one test ontology.
-  private static final class Parser {
-    private final ManchesterOWLSyntaxParser parser = OWLManager.createManchesterParser();
-    private final OWLOntology ontology;
-
-    Parser(OWLOntology ontology) {
-      this.ontology = ontology;
-      OWLDataFactory df = ontology.getOWLOntologyManager().getOWLDataFactory();
-      var shortForms =
-          new BidirectionalShortFormProviderAdapter(
-              Set.of(ontology), new SimpleShortFormProvider());
-      shortForms.add(df.getOWLThing());
-      shortForms.add(df.getOWLNothing());
-      parser.setOWLEntityChecker(new ShortFormEntityChecker(shortForms));
-      parser.setDefaultOntology(ontology);
+  /// The axioms written `C SubClassOf D` in a JSON array.
+  private static Set<OWLAxiom> axioms(ManchesterParser parser, JsonNode texts) {
+    Set<OWLAxiom> result = new HashSet<>();
+    for (JsonNode text : texts) {
+      result.add(parser.subClassAxiom(text.asText()));
     }
-
-    OWLDataFactory dataFactory() {
-      return ontology.getOWLOntologyManager().getOWLDataFactory();
-    }
-
-    OWLClassExpression concept(String text) {
-      parser.setStringToParse(text);
-      return parser.parseClassExpression();
-    }
-
-    /// Each text is `C SubClassOf D`. Both sides are parsed as class expressions because the
-    /// Manchester axiom parser rejects a left-hand side that starts with `not`.
-    Set<OWLAxiom> axioms(JsonNode texts) {
-      OWLDataFactory df = ontology.getOWLOntologyManager().getOWLDataFactory();
-      Set<OWLAxiom> result = new HashSet<>();
-      for (JsonNode text : texts) {
-        String[] sides = text.asText().split(" SubClassOf ");
-        result.add(df.getOWLSubClassOfAxiom(concept(sides[0]), concept(sides[1])));
-      }
-      return result;
-    }
-
-    OWLNamedIndividual individual(String name) {
-      return ontology
-          .individualsInSignature()
-          .filter(i -> i.getIRI().getRemainder().orElse("").equals(name))
-          .findFirst()
-          .orElseThrow(() -> new IllegalArgumentException("Unknown individual " + name));
-    }
+    return result;
   }
 }
