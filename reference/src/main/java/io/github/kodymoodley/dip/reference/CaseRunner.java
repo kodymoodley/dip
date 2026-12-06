@@ -64,7 +64,8 @@ public final class CaseRunner {
   }
 
   /// Checks the cases in `folder` whose id is in `only`, or every case when `only` is empty.
-  private void runFolder(Path folder, Set<String> only) throws IOException, OWLOntologyCreationException {
+  private void runFolder(Path folder, Set<String> only)
+      throws IOException, OWLOntologyCreationException {
     try (Stream<Path> files = Files.list(folder)) {
       for (Path file : files.filter(f -> f.toString().endsWith(".json")).sorted().toList()) {
         JsonNode testCase = new ObjectMapper().readTree(file.toFile());
@@ -80,9 +81,11 @@ public final class CaseRunner {
     long start = System.nanoTime();
     OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
     OWLOntology ontology =
-        manager.loadOntologyFromOntologyDocument(folder.resolve(testCase.get("ontology").asText()).toFile());
+        manager.loadOntologyFromOntologyDocument(
+            folder.resolve(testCase.get("ontology").asText()).toFile());
     Parser parser = new Parser(ontology);
-    ReferenceReasoner reasoner = new ReferenceReasoner(KnowledgeBase.from(ontology, DEFEASIBLE), new Classical());
+    ReferenceReasoner reasoner =
+        new ReferenceReasoner(KnowledgeBase.from(ontology, DEFEASIBLE), new Classical());
     OWLDataFactory df = manager.getOWLDataFactory();
 
     boolean consistent = reasoner.consistent();
@@ -91,8 +94,15 @@ public final class CaseRunner {
       if (testCase.has("ranking")) {
         checkRanking(id, testCase.get("ranking"), reasoner, parser, df);
       }
-      testCase.path("conceptRanks").properties().forEach(e -> check(
-          id, "rank of " + e.getKey(), e.getValue().asText(), describe(reasoner.conceptRank(parser.concept(e.getKey())))));
+      testCase
+          .path("conceptRanks")
+          .properties()
+          .forEach(e ->
+              check(
+                  id,
+                  "rank of " + e.getKey(),
+                  e.getValue().asText(),
+                  describe(reasoner.conceptRank(parser.concept(e.getKey())))));
       for (JsonNode entailment : testCase.path("entailments")) {
         checkEntailment(id, entailment, reasoner, parser);
         checkAsIndividual(id, entailment, reasoner, parser);
@@ -104,20 +114,25 @@ public final class CaseRunner {
     System.out.printf("%-34s %6d ms%n", id, (System.nanoTime() - start) / 1_000_000);
   }
 
-  private void checkRanking(String id, JsonNode expected, ReferenceReasoner reasoner, Parser parser, OWLDataFactory df) {
+  private void checkRanking(
+      String id, JsonNode expected, ReferenceReasoner reasoner, Parser parser, OWLDataFactory df) {
     List<Set<OWLAxiom>> expectedRanks = new ArrayList<>();
     expected.get("ranks").forEach(rank -> expectedRanks.add(parser.axioms(rank)));
-    List<Set<OWLAxiom>> actualRanks = reasoner.ranking().ranks().stream()
-        .map(rank -> axioms(rank, df))
-        .toList();
+    List<Set<OWLAxiom>> actualRanks =
+        reasoner.ranking().ranks().stream().map(rank -> axioms(rank, df)).toList();
     check(id, "ranks", expectedRanks, actualRanks);
-    check(id, "infinite rank", parser.axioms(expected.get("infinite")), axioms(reasoner.ranking().infinite(), df));
+    check(
+        id,
+        "infinite rank",
+        parser.axioms(expected.get("infinite")),
+        axioms(reasoner.ranking().infinite(), df));
   }
 
   /// Checks one query in every closure. Every query must give an expected answer for all five
   /// closures, and both the expected and the computed answers must respect the strength order
   /// in [#CLOSURES]: a query that holds in one closure holds in every later one.
-  private void checkEntailment(String id, JsonNode entailment, ReferenceReasoner reasoner, Parser parser) {
+  private void checkEntailment(
+      String id, JsonNode entailment, ReferenceReasoner reasoner, Parser parser) {
     String query = entailment.get("query").asText();
     boolean defeasible = query.contains("|~");
     String[] sides = defeasible ? query.split("\\|~") : query.split(" SubClassOf ");
@@ -129,16 +144,26 @@ public final class CaseRunner {
     List<Boolean> expectedAnswers = new ArrayList<>();
     List<Boolean> actualAnswers = new ArrayList<>();
     for (String closure : CLOSURES) {
-      boolean actual = defeasible ? closure(closure, reasoner).test(sub, sup) : reasoner.classical(sub, sup);
+      boolean actual =
+          defeasible ? closure(closure, reasoner).test(sub, sup) : reasoner.classical(sub, sup);
       expectedAnswers.add(expected.path(closure).asBoolean());
       actualAnswers.add(actual);
       check(id, "'" + query + "' [" + closure + "]", expected.path(closure).asBoolean(), actual);
     }
-    check(id, "'" + query + "' expected answers follow the strength order", true, ordered(expectedAnswers));
-    check(id, "'" + query + "' computed answers follow the strength order", true, ordered(actualAnswers));
+    check(
+        id,
+        "'" + query + "' expected answers follow the strength order",
+        true,
+        ordered(expectedAnswers));
+    check(
+        id,
+        "'" + query + "' computed answers follow the strength order",
+        true,
+        ordered(actualAnswers));
   }
 
-  private static BiPredicate<OWLClassExpression, OWLClassExpression> closure(String name, ReferenceReasoner reasoner) {
+  private static BiPredicate<OWLClassExpression, OWLClassExpression> closure(
+      String name, ReferenceReasoner reasoner) {
     return switch (name) {
       case "preferential" -> reasoner::preferential;
       case "rational" -> reasoner::rational;
@@ -167,7 +192,11 @@ public final class CaseRunner {
     ABOX_CLOSURES.forEach(name -> extensions.put(name, reasoner.extensions(aboxClosure(name))));
     checkNames(id, "extensions", abox.get("extensions"), ABOX_CLOSURES);
     extensions.forEach((name, found) ->
-        check(id, "number of extensions [" + name + "]", abox.get("extensions").path(name).asInt(), found.size()));
+        check(
+            id,
+            "number of extensions [" + name + "]",
+            abox.get("extensions").path(name).asInt(),
+            found.size()));
     for (JsonNode instance : abox.get("instances")) {
       OWLNamedIndividual individual = parser.individual(instance.get("individual").asText());
       OWLClassExpression concept = parser.concept(instance.get("class").asText());
@@ -177,11 +206,21 @@ public final class CaseRunner {
       extensions.forEach((name, found) -> {
         boolean every = instance.get("inEvery").path(name).asBoolean();
         boolean some = instance.get("inSome").path(name).asBoolean();
-        check(id, label + " in every extension [" + name + "]", every,
+        check(
+            id,
+            label + " in every extension [" + name + "]",
+            every,
             found.stream().allMatch(e -> reasoner.instanceIn(e, individual, concept)));
-        check(id, label + " in some extension [" + name + "]", some,
+        check(
+            id,
+            label + " in some extension [" + name + "]",
+            some,
             found.stream().anyMatch(e -> reasoner.instanceIn(e, individual, concept)));
-        check(id, label + " expected: in every extension implies in some [" + name + "]", true, !every || some);
+        check(
+            id,
+            label + " expected: in every extension implies in some [" + name + "]",
+            true,
+            !every || some);
       });
     }
   }
@@ -189,7 +228,8 @@ public final class CaseRunner {
   /// An individual x with only the assertion C(x) must get exactly the conclusions D(x) for
   /// which `C |~ D` holds (docs/algorithms.md, Section 7). Checked for every defeasible query
   /// whose left-hand side is satisfiable, against the expected answers of the query.
-  private void checkAsIndividual(String id, JsonNode entailment, ReferenceReasoner reasoner, Parser parser) {
+  private void checkAsIndividual(
+      String id, JsonNode entailment, ReferenceReasoner reasoner, Parser parser) {
     String query = entailment.get("query").asText();
     if (!query.contains("|~")) {
       return;
@@ -203,14 +243,21 @@ public final class CaseRunner {
     OWLDataFactory df = parser.dataFactory();
     OWLNamedIndividual x = df.getOWLNamedIndividual(IRI.create("urn:dip:test:x"));
     ReferenceReasoner single = reasoner.withAbox(Set.of(df.getOWLClassAssertionAxiom(sub, x)));
-    ABOX_CLOSURES.forEach(name -> check(id, "'" + query + "' for an individual [" + name + "]",
-        entailment.get("expected").path(name).asBoolean(),
-        single.extensions(aboxClosure(name)).stream().allMatch(e -> single.instanceIn(e, x, sup))));
+    ABOX_CLOSURES.forEach(name ->
+        check(
+            id,
+            "'" + query + "' for an individual [" + name + "]",
+            entailment.get("expected").path(name).asBoolean(),
+            single.extensions(aboxClosure(name)).stream()
+                .allMatch(e -> single.instanceIn(e, x, sup))));
   }
 
   private void checkNames(String id, String what, JsonNode object, List<String> names) {
-    check(id, what + " names exactly " + names,
-        Set.copyOf(names), object.properties().stream().map(Map.Entry::getKey).collect(Collectors.toSet()));
+    check(
+        id,
+        what + " names exactly " + names,
+        Set.copyOf(names),
+        object.properties().stream().map(Map.Entry::getKey).collect(Collectors.toSet()));
   }
 
   private static ReferenceReasoner.AboxClosure aboxClosure(String name) {
@@ -251,7 +298,9 @@ public final class CaseRunner {
     Parser(OWLOntology ontology) {
       this.ontology = ontology;
       OWLDataFactory df = ontology.getOWLOntologyManager().getOWLDataFactory();
-      var shortForms = new BidirectionalShortFormProviderAdapter(Set.of(ontology), new SimpleShortFormProvider());
+      var shortForms =
+          new BidirectionalShortFormProviderAdapter(
+              Set.of(ontology), new SimpleShortFormProvider());
       shortForms.add(df.getOWLThing());
       shortForms.add(df.getOWLNothing());
       parser.setOWLEntityChecker(new ShortFormEntityChecker(shortForms));
@@ -280,7 +329,8 @@ public final class CaseRunner {
     }
 
     OWLNamedIndividual individual(String name) {
-      return ontology.individualsInSignature()
+      return ontology
+          .individualsInSignature()
           .filter(i -> i.getIRI().getRemainder().orElse("").equals(name))
           .findFirst()
           .orElseThrow(() -> new IllegalArgumentException("Unknown individual " + name));

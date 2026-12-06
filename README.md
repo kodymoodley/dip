@@ -24,8 +24,9 @@ Done so far:
 - [reference/](reference): a slow reasoner that follows the definitions step by step and
   checks every answer in `test-cases/`.
 
-In progress: the library (`dip-core`). It can read a knowledge base from an ontology and
-answer classical entailment questions with a reasoner of the caller's choice. Ranking and the closures come next.
+In progress: the library (`dip-core`). So far it can read a knowledge base from an ontology,
+and it has an internal checker for classical entailment that works with any suitable OWL
+reasoner. Ranking and the closures come next, then the public entry point.
 The command-line tool (`dip-cli`) is still empty.
 
 ## Layout
@@ -53,7 +54,7 @@ SubClassOf(Annotation(<http://cair.org.za/defeasible> "true"^^xsd:boolean) :Bird
 
 DIP reduces every defeasible question to classical entailment checks, so it can work with any
 OWL reasoner (any OWLAPI `OWLReasonerFactory`) that is sound and complete for the checks it
-asks. HermiT is the default and is recommended for OWL 2 DL.
+asks. HermiT will be the default and is recommended for OWL 2 DL.
 
 The checks use negation and disjunction even when your ontology does not, so the reasoner must
 be complete for at least ALC plus whatever your ontology uses. An EL-only reasoner such as ELK
@@ -71,7 +72,12 @@ bash reference/run.sh                         # only the test cases, with a line
 bash reference/run.sh issue-1-special-penguin # one case
 ```
 
-The code must compile without warnings: the build uses `-Xlint:all -Werror`.
+`./mvnw verify` also checks:
+
+- that the code compiles without warnings (`-Xlint:all -Werror`);
+- nullness, with NullAway: in packages marked `@NullMarked`, nothing may be null unless it is marked `@Nullable`;
+- the doc comments of `dip-core`, which must build without warnings;
+- the formatting, with google-java-format. Run `./mvnw spotless:apply` to fix it.
 
 ## Licence
 

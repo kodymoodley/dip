@@ -6,6 +6,7 @@ import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLClass;
 import org.semanticweb.owlapi.model.OWLClassExpression;
 import org.semanticweb.owlapi.model.OWLDataFactory;
+import org.semanticweb.owlapi.model.OWLDataProperty;
 import org.semanticweb.owlapi.model.OWLNamedIndividual;
 import org.semanticweb.owlapi.model.OWLObjectProperty;
 import org.semanticweb.owlapi.model.OWLOntology;
@@ -17,30 +18,37 @@ import org.semanticweb.owlapi.model.OWLSubClassOfAxiom;
 /// [#ontology] binds to the empty prefix.
 final class Owl {
 
+  static final String NAMESPACE = "urn:test#";
   static final OWLDataFactory DF = OWLManager.getOWLDataFactory();
   static final OWLClass THING = DF.getOWLThing();
   static final OWLClass NOTHING = DF.getOWLNothing();
 
-  private static final String PREFIXES = """
-      Prefix(:=<urn:test#>)
+  private static final String PREFIXES =
+      """
+      Prefix(:=<%s>)
       Prefix(owl:=<http://www.w3.org/2002/07/owl#>)
       Prefix(rdfs:=<http://www.w3.org/2000/01/rdf-schema#>)
       Prefix(xsd:=<http://www.w3.org/2001/XMLSchema#>)
       Prefix(dip:=<http://cair.org.za/>)
-      """;
+      """
+          .formatted(NAMESPACE);
 
   private Owl() {}
 
   static OWLClass cls(String name) {
-    return DF.getOWLClass(IRI.create("urn:test#" + name));
+    return DF.getOWLClass(IRI.create(NAMESPACE + name));
   }
 
   static OWLObjectProperty property(String name) {
-    return DF.getOWLObjectProperty(IRI.create("urn:test#" + name));
+    return DF.getOWLObjectProperty(IRI.create(NAMESPACE + name));
+  }
+
+  static OWLDataProperty dataProperty(String name) {
+    return DF.getOWLDataProperty(IRI.create(NAMESPACE + name));
   }
 
   static OWLNamedIndividual individual(String name) {
-    return DF.getOWLNamedIndividual(IRI.create("urn:test#" + name));
+    return DF.getOWLNamedIndividual(IRI.create(NAMESPACE + name));
   }
 
   static OWLSubClassOfAxiom sub(OWLClassExpression sub, OWLClassExpression sup) {

@@ -1,4 +1,5 @@
-# Shell scripts must keep Unix line endings, also when checked out on Windows.
-mvnw text eol=lf
-*.sh text eol=lf
+# Every text file uses Unix line endings, also when checked out on Windows, so that tools such as
+# the formatter check see the same bytes on every system.
+* text=auto eol=lf
+# Windows batch files need Windows line endings.
 *.cmd text eol=crlf

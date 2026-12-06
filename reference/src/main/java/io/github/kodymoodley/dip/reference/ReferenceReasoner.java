@@ -34,7 +34,12 @@ final class ReferenceReasoner {
 
   /// The closures that can draw conclusions about individuals. Preferential closure has no
   /// ABox procedure yet (docs/algorithms.md, Section 10).
-  enum AboxClosure { RATIONAL, BASIC_RELEVANT, MINIMAL_RELEVANT, LEXICOGRAPHIC }
+  enum AboxClosure {
+    RATIONAL,
+    BASIC_RELEVANT,
+    MINIMAL_RELEVANT,
+    LEXICOGRAPHIC
+  }
 
   /// The result of `ComputeRanking`: the strict part with all implicit strict knowledge moved
   /// into it, the defaults of each finite rank, and the defaults found to have infinite rank.
@@ -52,7 +57,9 @@ final class ReferenceReasoner {
 
     /// The defaults of rank `i` and higher. Empty for `i > top()`.
     List<Default> fromRank(int i) {
-      return ranks.subList(Math.min(i, ranks.size()), ranks.size()).stream().flatMap(List::stream).toList();
+      return ranks.subList(Math.min(i, ranks.size()), ranks.size()).stream()
+          .flatMap(List::stream)
+          .toList();
     }
   }
 
@@ -85,7 +92,8 @@ final class ReferenceReasoner {
   /// The same knowledge base with another ABox. The ranking does not depend on the ABox, so
   /// it is reused.
   ReferenceReasoner withAbox(Set<OWLAxiom> abox) {
-    return new ReferenceReasoner(new KnowledgeBase(kb.strict(), kb.defaults(), abox), classical, ranking);
+    return new ReferenceReasoner(
+        new KnowledgeBase(kb.strict(), kb.defaults(), abox), classical, ranking);
   }
 
   Ranking ranking() {
@@ -94,7 +102,8 @@ final class ReferenceReasoner {
 
   /// Consistent when the strict part is consistent, together with the ABox if there is one.
   boolean consistent() {
-    return classical.consistent(ranking.strict()) && classical.consistent(union(ranking.strict(), kb.abox()));
+    return classical.consistent(ranking.strict())
+        && classical.consistent(union(ranking.strict(), kb.abox()));
   }
 
   private Ranking rank() {
@@ -125,7 +134,8 @@ final class ReferenceReasoner {
     sequence.add(defaults);
     while (true) {
       List<Default> current = sequence.getLast();
-      List<Default> next = current.stream().filter(d -> excludes(strict, current, d.antecedent())).toList();
+      List<Default> next =
+          current.stream().filter(d -> excludes(strict, current, d.antecedent())).toList();
       if (new HashSet<>(next).equals(new HashSet<>(current))) {
         return sequence;
       }
@@ -134,15 +144,18 @@ final class ReferenceReasoner {
   }
 
   /// `strict |= conj(materialisations of defaults) SubClassOf not concept`.
-  private boolean excludes(Set<OWLAxiom> strict, List<Default> defaults, OWLClassExpression concept) {
-    return classical.unsatisfiable(strict, df.getOWLObjectIntersectionOf(conjunction(defaults), concept));
+  private boolean excludes(
+      Set<OWLAxiom> strict, List<Default> defaults, OWLClassExpression concept) {
+    return classical.unsatisfiable(
+        strict, df.getOWLObjectIntersectionOf(conjunction(defaults), concept));
   }
 
   private OWLClassExpression conjunction(List<Default> defaults) {
     if (defaults.isEmpty()) {
       return df.getOWLThing();
     }
-    return df.getOWLObjectIntersectionOf(defaults.stream().map(d -> d.materialisation(df)).toList());
+    return df.getOWLObjectIntersectionOf(
+        defaults.stream().map(d -> d.materialisation(df)).toList());
   }
 
   /// Definition 26, with the empty set as the last element of the sequence, so a satisfiable
@@ -180,8 +193,10 @@ final class ReferenceReasoner {
   /// rank in the knowledge base with `C |~ not D` added (see docs/algorithms.md, Section 6.3).
   /// The ranking is computed again for each query, because the added default changes it.
   boolean preferential(OWLClassExpression sub, OWLClassExpression sup) {
-    List<Default> defaults = concat(kb.defaults(), List.of(new Default(sub, df.getOWLObjectComplementOf(sup))));
-    var extended = new ReferenceReasoner(new KnowledgeBase(kb.strict(), defaults, Set.of()), classical);
+    List<Default> defaults =
+        concat(kb.defaults(), List.of(new Default(sub, df.getOWLObjectComplementOf(sup))));
+    var extended =
+        new ReferenceReasoner(new KnowledgeBase(kb.strict(), defaults, Set.of()), classical);
     return switch (extended.conceptRank(sub)) {
       case ConceptRank.Infinite() -> true;
       case ConceptRank.Finite(_) -> false;
@@ -201,7 +216,8 @@ final class ReferenceReasoner {
     if (classical.unsatisfiable(ranking.strict(), sub)) {
       return true;
     }
-    return lexicographicBases(fitsConcept(sub)).stream().allMatch(basis -> follows(basis, sub, sup));
+    return lexicographicBases(fitsConcept(sub)).stream()
+        .allMatch(basis -> follows(basis, sub, sup));
   }
 
   /// The subsets of the defaults that fit and are maximal in the lexicographic order, where
@@ -252,7 +268,8 @@ final class ReferenceReasoner {
     List<Default> kept = new ArrayList<>(ranking.fromRank(0));
     Set<Default> removed = new HashSet<>();
     for (int i = 0; i <= ranking.top() && !kept.isEmpty() && someNotHit(sets, removed); i++) {
-      List<Default> toRemove = ranking.ranks().get(i).stream().filter(relevantDefaults::contains).toList();
+      List<Default> toRemove =
+          ranking.ranks().get(i).stream().filter(relevantDefaults::contains).toList();
       kept.removeAll(toRemove);
       removed.addAll(toRemove);
     }
@@ -304,11 +321,12 @@ final class ReferenceReasoner {
   /// to a concept, with the fits test of [#fitsIndividual]. Lexicographic closure can offer
   /// several sets of defaults for one individual; each one leads to its own extension.
   Set<Set<OWLAxiom>> extensions(AboxClosure closure) {
-    List<OWLNamedIndividual> individuals = kb.abox().stream()
-        .flatMap(OWLAxiom::individualsInSignature)
-        .distinct()
-        .sorted(Comparator.comparing(OWLNamedIndividual::getIRI))
-        .toList();
+    List<OWLNamedIndividual> individuals =
+        kb.abox().stream()
+            .flatMap(OWLAxiom::individualsInSignature)
+            .distinct()
+            .sorted(Comparator.comparing(OWLNamedIndividual::getIRI))
+            .toList();
     Set<Set<OWLAxiom>> extensions = new LinkedHashSet<>();
     for (List<OWLNamedIndividual> order : permutations(individuals)) {
       extensions.addAll(extend(closure, order, kb.abox()));
@@ -318,14 +336,19 @@ final class ReferenceReasoner {
 
   /// The extensions reached from `assertions` by giving defaults to the individuals in
   /// `order`, first to last.
-  private Set<Set<OWLAxiom>> extend(AboxClosure closure, List<OWLNamedIndividual> order, Set<OWLAxiom> assertions) {
+  private Set<Set<OWLAxiom>> extend(
+      AboxClosure closure, List<OWLNamedIndividual> order, Set<OWLAxiom> assertions) {
     if (order.isEmpty()) {
       return Set.of(Set.copyOf(assertions));
     }
     OWLNamedIndividual individual = order.getFirst();
     Set<Set<OWLAxiom>> result = new LinkedHashSet<>();
     for (List<Default> chosen : choices(closure, fitsIndividual(assertions, individual))) {
-      result.addAll(extend(closure, order.subList(1, order.size()), union(assertions, typical(chosen, individual))));
+      result.addAll(
+          extend(
+              closure,
+              order.subList(1, order.size()),
+              union(assertions, typical(chosen, individual))));
     }
     return result;
   }
@@ -343,8 +366,11 @@ final class ReferenceReasoner {
 
   /// A set of defaults fits an individual when the strict part, the ABox built so far, and the
   /// assertion that the individual satisfies their materialisations are consistent together.
-  private Predicate<List<Default>> fitsIndividual(Set<OWLAxiom> assertions, OWLNamedIndividual individual) {
-    return defaults -> classical.consistent(union(union(ranking.strict(), assertions), typical(defaults, individual)));
+  private Predicate<List<Default>> fitsIndividual(
+      Set<OWLAxiom> assertions, OWLNamedIndividual individual) {
+    return defaults ->
+        classical.consistent(
+            union(union(ranking.strict(), assertions), typical(defaults, individual)));
   }
 
   /// The assertion that the individual satisfies the materialisations, or nothing for no defaults.
@@ -355,8 +381,10 @@ final class ReferenceReasoner {
     return Set.of(df.getOWLClassAssertionAxiom(conjunction(defaults), individual));
   }
 
-  boolean instanceIn(Set<OWLAxiom> extension, OWLNamedIndividual individual, OWLClassExpression concept) {
-    return classical.entails(union(ranking.strict(), extension), df.getOWLClassAssertionAxiom(concept, individual));
+  boolean instanceIn(
+      Set<OWLAxiom> extension, OWLNamedIndividual individual, OWLClassExpression concept) {
+    return classical.entails(
+        union(ranking.strict(), extension), df.getOWLClassAssertionAxiom(concept, individual));
   }
 
   private static <T> List<List<T>> permutations(List<T> items) {
