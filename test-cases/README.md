@@ -68,7 +68,8 @@ python -I reference/mutants.py . <empty-work-dir>
 You need JDK 25 on `JAVA_HOME` and Maven.
 
 ```sh
-bash reference/run.sh            # check every answer against the reference reasoner
+./mvnw verify                    # part of the normal build: every answer against the reference reasoner
+bash reference/run.sh            # the same, with a line per case
 bash reference/run.sh rc-students # one case
 # in a clone of the legacy repository (defeasibleinferenceplatform):
 bash oracle/run.sh <path-to-dip>/test-cases   # compare the legacy code with these answers
