@@ -15,6 +15,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.semanticweb.owlapi.model.OWLClass;
+import org.semanticweb.owlapi.model.OWLClassExpression;
+import org.semanticweb.owlapi.model.OWLNamedIndividual;
 import org.semanticweb.owlapi.reasoner.structural.StructuralReasonerFactory;
 
 class DefeasibleReasonerTest {
@@ -23,6 +25,8 @@ class DefeasibleReasonerTest {
   private static final OWLClass PENGUIN = cls("Penguin");
   private static final OWLClass FLIES = cls("Flies");
   private static final OWLClass HAS_WINGS = cls("HasWings");
+  private static final OWLNamedIndividual TWEETY = Owl.individual("tweety");
+  private static final OWLNamedIndividual NOT_NAMED = Owl.individual("notNamed");
 
   /// Birds usually fly and have wings; penguins are birds that usually do not fly.
   private static final KnowledgeBase PENGUINS =
@@ -34,6 +38,13 @@ class DefeasibleReasonerTest {
               SubClassOf(:Penguin :Bird)
               SubClassOf(Annotation(dip:defeasible "true") :Penguin ObjectComplementOf(:Flies))
               """));
+
+  /// [#PENGUINS] with the assertion that Tweety is a penguin.
+  private static final KnowledgeBase TWEETY_THE_PENGUIN =
+      new KnowledgeBase(
+          PENGUINS.strictAxioms(),
+          PENGUINS.defaults(),
+          Set.of(Owl.DF.getOWLClassAssertionAxiom(PENGUIN, TWEETY)));
 
   /// Everything is a bird and nothing is a bird, so the knowledge base has no model.
   private static final KnowledgeBase INCONSISTENT =
@@ -107,6 +118,14 @@ class DefeasibleReasonerTest {
           .withMessageContaining("inconsistent");
       assertThatIllegalStateException().isThrownBy(() -> reasoner.entailsSubsumption(BIRD, FLIES));
       assertThatIllegalStateException().isThrownBy(() -> reasoner.rankOf(BIRD));
+      assertThatIllegalStateException().isThrownBy(() -> reasoner.entailsInstance(TWEETY, BIRD));
+      assertThatIllegalStateException().isThrownBy(() -> reasoner.extensions(Closure.RATIONAL));
+      assertThatIllegalStateException()
+          .isThrownBy(
+              () -> reasoner.entailsInstanceInEveryExtension(Closure.RATIONAL, TWEETY, BIRD));
+      assertThatIllegalStateException()
+          .isThrownBy(
+              () -> reasoner.entailsInstanceInSomeExtension(Closure.RATIONAL, TWEETY, BIRD));
     }
   }
 
@@ -133,6 +152,105 @@ class DefeasibleReasonerTest {
   }
 
   @Test
+  void questionsAboutIndividualsDisposeOfTheReasonersTheyMake() {
+    var recording = new RecordingHermitFactory();
+    try (var reasoner = DefeasibleReasoner.of(TWEETY_THE_PENGUIN, recording)) {
+      reasoner.entailsInstance(TWEETY, BIRD);
+      reasoner.entailsInstanceInEveryExtension(Closure.LEXICOGRAPHIC, TWEETY, HAS_WINGS);
+      reasoner.entailsInstanceInSomeExtension(Closure.BASIC_RELEVANT, NOT_NAMED, HAS_WINGS);
+    }
+    assertThat(recording.disposed).isEqualTo(recording.created);
+  }
+
+  /// Like [#aDefaultOutsideTheConflictIsKeptOnlyByTheStrongerClosures], for an individual that
+  /// is a penguin (docs/algorithms.md, Section 7).
+  @ParameterizedTest
+  @CsvSource({
+    "RATIONAL, false",
+    "BASIC_RELEVANT, true",
+    "MINIMAL_RELEVANT, true",
+    "LEXICOGRAPHIC, true"
+  })
+  void anIndividualKeepsADefaultOutsideTheConflictOnlyInTheStrongerClosures(
+      Closure closure, boolean holds) {
+    try (var reasoner = DefeasibleReasoner.of(TWEETY_THE_PENGUIN)) {
+      assertThat(reasoner.entailsInstanceInEveryExtension(closure, TWEETY, HAS_WINGS))
+          .isEqualTo(holds);
+      assertThat(reasoner.entailsInstanceInSomeExtension(closure, TWEETY, HAS_WINGS))
+          .isEqualTo(holds);
+    }
+  }
+
+  @ParameterizedTest
+  @EnumSource(value = Closure.class, names = "PREFERENTIAL", mode = EnumSource.Mode.EXCLUDE)
+  void theMoreSpecificDefaultWinsForAnIndividual(Closure closure) {
+    try (var reasoner = DefeasibleReasoner.of(TWEETY_THE_PENGUIN)) {
+      assertThat(reasoner.entailsInstanceInEveryExtension(closure, TWEETY, Owl.not(FLIES)))
+          .isTrue();
+      assertThat(reasoner.extensions(closure)).hasSize(1);
+    }
+  }
+
+  /// An individual not named in the assertions is answered like the concept `owl:Thing`
+  /// (docs/algorithms.md, Section 7). A typical thing is not a penguin, because penguins are
+  /// exceptional; it need not fly, because it need not be a bird.
+  @ParameterizedTest
+  @EnumSource(value = Closure.class, names = "PREFERENTIAL", mode = EnumSource.Mode.EXCLUDE)
+  void anIndividualNotNamedInTheAssertionsIsAnsweredLikeThing(Closure closure) {
+    try (var reasoner = DefeasibleReasoner.of(TWEETY_THE_PENGUIN)) {
+      for (OWLClassExpression concept : List.of(Owl.not(PENGUIN), Owl.or(Owl.not(BIRD), FLIES))) {
+        assertThat(reasoner.entailsInstanceInEveryExtension(closure, NOT_NAMED, concept))
+            .as("%s", concept)
+            .isTrue()
+            .isEqualTo(reasoner.entailsDefault(closure, Owl.THING, concept));
+      }
+      assertThat(reasoner.entailsInstanceInSomeExtension(closure, NOT_NAMED, FLIES)).isFalse();
+    }
+  }
+
+  @Test
+  void strictInstancesComeFromTheStrictAxiomsAndTheAssertions() {
+    try (var reasoner = DefeasibleReasoner.of(TWEETY_THE_PENGUIN)) {
+      assertThat(reasoner.entailsInstance(TWEETY, BIRD)).isTrue();
+      assertThat(reasoner.entailsInstance(TWEETY, Owl.not(FLIES))).isFalse();
+    }
+  }
+
+  @ParameterizedTest
+  @EnumSource(value = Closure.class, names = "PREFERENTIAL", mode = EnumSource.Mode.EXCLUDE)
+  void everyExtensionHoldsTheAssertionsAndOneMore(Closure closure) {
+    try (var reasoner = DefeasibleReasoner.of(TWEETY_THE_PENGUIN)) {
+      for (var extension : reasoner.extensions(closure)) {
+        assertThat(extension)
+            .containsAll(TWEETY_THE_PENGUIN.assertions())
+            .hasSize(TWEETY_THE_PENGUIN.assertions().size() + 1);
+      }
+    }
+  }
+
+  @Test
+  void anEmptyAboxHasOneEmptyExtension() {
+    try (var reasoner = DefeasibleReasoner.of(PENGUINS)) {
+      assertThat(reasoner.extensions(Closure.RATIONAL)).containsExactly(Set.of());
+    }
+  }
+
+  @Test
+  void preferentialClosureIsRejectedForIndividuals() {
+    try (var reasoner = DefeasibleReasoner.of(TWEETY_THE_PENGUIN)) {
+      assertThatIllegalArgumentException()
+          .isThrownBy(() -> reasoner.extensions(Closure.PREFERENTIAL))
+          .withMessageContaining("Preferential closure");
+      assertThatIllegalArgumentException()
+          .isThrownBy(
+              () -> reasoner.entailsInstanceInEveryExtension(Closure.PREFERENTIAL, TWEETY, BIRD));
+      assertThatIllegalArgumentException()
+          .isThrownBy(
+              () -> reasoner.entailsInstanceInSomeExtension(Closure.PREFERENTIAL, TWEETY, BIRD));
+    }
+  }
+
+  @Test
   @SuppressWarnings("NullAway") // passes null on purpose
   void nullArgumentsAreRejected() {
     assertThatNullPointerException().isThrownBy(() -> DefeasibleReasoner.of(null));
@@ -146,6 +264,23 @@ class DefeasibleReasonerTest {
       assertThatNullPointerException().isThrownBy(() -> reasoner.entailsSubsumption(null, FLIES));
       assertThatNullPointerException().isThrownBy(() -> reasoner.entailsSubsumption(BIRD, null));
       assertThatNullPointerException().isThrownBy(() -> reasoner.rankOf(null));
+      assertThatNullPointerException().isThrownBy(() -> reasoner.entailsInstance(null, BIRD));
+      assertThatNullPointerException().isThrownBy(() -> reasoner.entailsInstance(TWEETY, null));
+      assertThatNullPointerException().isThrownBy(() -> reasoner.extensions(null));
+      assertThatNullPointerException()
+          .isThrownBy(() -> reasoner.entailsInstanceInEveryExtension(null, TWEETY, BIRD));
+      assertThatNullPointerException()
+          .isThrownBy(() -> reasoner.entailsInstanceInEveryExtension(Closure.RATIONAL, null, BIRD));
+      assertThatNullPointerException()
+          .isThrownBy(
+              () -> reasoner.entailsInstanceInEveryExtension(Closure.RATIONAL, TWEETY, null));
+      assertThatNullPointerException()
+          .isThrownBy(() -> reasoner.entailsInstanceInSomeExtension(null, TWEETY, BIRD));
+      assertThatNullPointerException()
+          .isThrownBy(() -> reasoner.entailsInstanceInSomeExtension(Closure.RATIONAL, null, BIRD));
+      assertThatNullPointerException()
+          .isThrownBy(
+              () -> reasoner.entailsInstanceInSomeExtension(Closure.RATIONAL, TWEETY, null));
     }
   }
 }

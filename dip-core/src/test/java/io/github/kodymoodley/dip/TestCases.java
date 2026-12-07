@@ -41,6 +41,14 @@ final class TestCases {
     }
   }
 
+  /// The closures that answer questions about individuals: all but preferential closure.
+  static final List<Closure> CLOSURES_FOR_INDIVIDUALS =
+      List.of(
+          Closure.RATIONAL,
+          Closure.BASIC_RELEVANT,
+          Closure.MINIMAL_RELEVANT,
+          Closure.LEXICOGRAPHIC);
+
   private TestCases() {}
 
   /// The name a closure has in the test cases and in the reference reasoner.

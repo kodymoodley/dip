@@ -1,12 +1,14 @@
 package io.github.kodymoodley.dip;
 
 import io.github.kodymoodley.dip.reference.Reference;
+import java.util.List;
 import java.util.Random;
 import java.util.stream.IntStream;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.semanticweb.owlapi.model.OWLClassExpression;
+import org.semanticweb.owlapi.model.OWLNamedIndividual;
 
 /// Compares the library with the reference reasoner, which follows the definitions step by step,
 /// on small random knowledge bases. The test cases check answers known from the papers; this
@@ -16,8 +18,16 @@ class ReferenceComparisonTest {
   private static final int KNOWLEDGE_BASES = 80;
   private static final int QUERIES = 4;
 
+  /// Fewer knowledge bases with assertions, because the reference reasoner tries every order of
+  /// the individuals and every subset of the defaults for each one.
+  private static final int KNOWLEDGE_BASES_WITH_ASSERTIONS = 40;
+
   static IntStream seeds() {
     return IntStream.range(0, KNOWLEDGE_BASES);
+  }
+
+  static IntStream seedsWithAssertions() {
+    return IntStream.range(0, KNOWLEDGE_BASES_WITH_ASSERTIONS);
   }
 
   @ParameterizedTest(name = "seed {0}")
@@ -50,6 +60,45 @@ class ReferenceComparisonTest {
                 .assertThat(reasoner.entailsDefault(closure, sub, sup))
                 .as("%s |~ %s in %s", sub, sup, closure)
                 .isEqualTo(reference.entailsDefault(TestCases.nameOf(closure), sub, sup));
+          }
+        }
+      }
+    }
+    softly.assertAll();
+  }
+
+  @ParameterizedTest(name = "seed {0}")
+  @MethodSource("seedsWithAssertions")
+  void theLibraryAndTheReferenceReasonerGiveTheSameAnswersAboutIndividuals(int seed) {
+    var random = new Random(seed);
+    var ontology = RandomKnowledgeBases.withAssertions(seed, random);
+    var kb = KnowledgeBase.from(ontology);
+    var reference = new Reference(ontology);
+    List<OWLNamedIndividual> individuals = Extensions.individualsOf(kb.assertions());
+    var softly = new SoftAssertions();
+    try (var reasoner = DefeasibleReasoner.of(kb)) {
+      softly
+          .assertThat(reasoner.isConsistent())
+          .as("consistent")
+          .isEqualTo(reference.isConsistent());
+      if (reasoner.isConsistent()) {
+        for (Closure closure : TestCases.CLOSURES_FOR_INDIVIDUALS) {
+          String name = TestCases.nameOf(closure);
+          softly
+              .assertThat(reasoner.extensions(closure))
+              .as("extensions in %s", closure)
+              .hasSize(reference.extensionCount(name));
+          for (int q = 0; q < QUERIES; q++) {
+            OWLNamedIndividual individual = RandomKnowledgeBases.pick(random, individuals);
+            OWLClassExpression concept = RandomKnowledgeBases.rightSide(random, kb);
+            softly
+                .assertThat(reasoner.entailsInstanceInEveryExtension(closure, individual, concept))
+                .as("%s : %s in every extension in %s", individual, concept, closure)
+                .isEqualTo(reference.entailsInstanceInEveryExtension(name, individual, concept));
+            softly
+                .assertThat(reasoner.entailsInstanceInSomeExtension(closure, individual, concept))
+                .as("%s : %s in some extension in %s", individual, concept, closure)
+                .isEqualTo(reference.entailsInstanceInSomeExtension(name, individual, concept));
           }
         }
       }

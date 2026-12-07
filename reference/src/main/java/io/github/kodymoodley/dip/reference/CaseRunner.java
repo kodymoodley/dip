@@ -186,7 +186,8 @@ public final class CaseRunner {
   private void checkAbox(
       String id, JsonNode abox, ReferenceReasoner reasoner, ManchesterParser parser) {
     Map<String, Set<Set<OWLAxiom>>> extensions = new LinkedHashMap<>();
-    ABOX_CLOSURES.forEach(name -> extensions.put(name, reasoner.extensions(aboxClosure(name))));
+    ABOX_CLOSURES.forEach(
+        name -> extensions.put(name, reasoner.extensions(ReferenceReasoner.aboxClosure(name))));
     checkNames(id, "extensions", abox.get("extensions"), ABOX_CLOSURES);
     extensions.forEach((name, found) ->
         check(
@@ -245,7 +246,7 @@ public final class CaseRunner {
             id,
             "'" + query + "' for an individual [" + name + "]",
             entailment.get("expected").path(name).asBoolean(),
-            single.extensions(aboxClosure(name)).stream()
+            single.extensions(ReferenceReasoner.aboxClosure(name)).stream()
                 .allMatch(e -> single.instanceIn(e, x, sup))));
   }
 
@@ -255,16 +256,6 @@ public final class CaseRunner {
         what + " names exactly " + names,
         Set.copyOf(names),
         object.properties().stream().map(Map.Entry::getKey).collect(Collectors.toSet()));
-  }
-
-  private static ReferenceReasoner.AboxClosure aboxClosure(String name) {
-    return switch (name) {
-      case "rational" -> ReferenceReasoner.AboxClosure.RATIONAL;
-      case "basicRelevant" -> ReferenceReasoner.AboxClosure.BASIC_RELEVANT;
-      case "minimalRelevant" -> ReferenceReasoner.AboxClosure.MINIMAL_RELEVANT;
-      case "lexicographic" -> ReferenceReasoner.AboxClosure.LEXICOGRAPHIC;
-      default -> throw new IllegalArgumentException("Unknown ABox closure " + name);
-    };
   }
 
   private static Set<OWLAxiom> axioms(List<Default> defaults, OWLDataFactory df) {
