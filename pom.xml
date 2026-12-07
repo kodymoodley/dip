@@ -79,6 +79,18 @@
         <version>3.27.7</version>
       </dependency>
       <dependency>
+        <groupId>info.picocli</groupId>
+        <artifactId>picocli</artifactId>
+        <version>4.7.7</version>
+      </dependency>
+      <dependency>
+        <!-- Silences OWLAPI's logging in the command-line tool. Same version as the slf4j-api that
+             OWLAPI uses. -->
+        <groupId>org.slf4j</groupId>
+        <artifactId>slf4j-nop</artifactId>
+        <version>2.0.11</version>
+      </dependency>
+      <dependency>
         <groupId>io.github.kodymoodley.dip</groupId>
         <artifactId>dip-core</artifactId>
         <version>${project.version}</version>
@@ -108,7 +120,9 @@
                    Error Prone needs the flags in .mvn/jvm.config. -->
               <arg>-XDcompilePolicy=simple</arg>
               <arg>--should-stop=ifError=FLOW</arg>
-              <arg>-Xplugin:ErrorProne -Xep:NullAway:ERROR -XepOpt:NullAway:OnlyNullMarked=true -XepOpt:NullAway:JSpecifyMode=true</arg>
+              <!-- picocli sets the fields it annotates when it parses the command line, so NullAway
+                   must not ask for them to be set in a constructor. -->
+              <arg>-Xplugin:ErrorProne -Xep:NullAway:ERROR -XepOpt:NullAway:OnlyNullMarked=true -XepOpt:NullAway:JSpecifyMode=true -XepOpt:NullAway:ExcludedFieldAnnotations=picocli.CommandLine.Parameters,picocli.CommandLine.Option,picocli.CommandLine.Mixin,picocli.CommandLine.Spec</arg>
             </compilerArgs>
             <annotationProcessorPaths>
               <path>

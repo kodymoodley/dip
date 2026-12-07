@@ -23,7 +23,21 @@
       <groupId>org.jspecify</groupId>
       <artifactId>jspecify</artifactId>
     </dependency>
+    <dependency>
+      <groupId>info.picocli</groupId>
+      <artifactId>picocli</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-nop</artifactId>
+      <scope>runtime</scope>
+    </dependency>
 
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <scope>test</scope>
+    </dependency>
     <dependency>
       <groupId>org.junit.jupiter</groupId>
       <artifactId>junit-jupiter</artifactId>
@@ -35,4 +49,90 @@
       <scope>test</scope>
     </dependency>
   </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <!-- Builds target/dip.jar, which holds the tool and everything it needs:
+             java -jar dip-cli/target/dip.jar help -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-shade-plugin</artifactId>
+        <version>3.6.2</version>
+        <executions>
+          <execution>
+            <phase>package</phase>
+            <goals>
+              <goal>shade</goal>
+            </goals>
+            <configuration>
+              <outputFile>${project.build.directory}/dip.jar</outputFile>
+              <createDependencyReducedPom>false</createDependencyReducedPom>
+              <artifactSet>
+                <!-- Jars whose classes are already in another jar on the class path:
+                     owlapi-distribution holds all the separate OWLAPI modules, the -osgi jars hold
+                     httpclient and httpcore, jcl-over-slf4j replaces commons-logging, and
+                     jakarta.json holds jakarta.json-api. -->
+                <excludes>
+                  <exclude>net.sourceforge.owlapi:owlapi-api</exclude>
+                  <exclude>net.sourceforge.owlapi:owlapi-apibinding</exclude>
+                  <exclude>net.sourceforge.owlapi:owlapi-compatibility</exclude>
+                  <exclude>net.sourceforge.owlapi:owlapi-impl</exclude>
+                  <exclude>net.sourceforge.owlapi:owlapi-oboformat</exclude>
+                  <exclude>net.sourceforge.owlapi:owlapi-parsers</exclude>
+                  <exclude>net.sourceforge.owlapi:owlapi-rio</exclude>
+                  <exclude>net.sourceforge.owlapi:owlapi-tools</exclude>
+                  <exclude>org.apache.httpcomponents:httpclient-osgi</exclude>
+                  <exclude>org.apache.httpcomponents:httpcore-osgi</exclude>
+                  <exclude>commons-logging:commons-logging</exclude>
+                  <exclude>jakarta.json:jakarta.json-api</exclude>
+                </excludes>
+              </artifactSet>
+              <transformers>
+                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                  <mainClass>io.github.kodymoodley.dip.cli.Main</mainClass>
+                  <manifestEntries>
+                    <Implementation-Version>${project.version}</Implementation-Version>
+                  </manifestEntries>
+                </transformer>
+                <!-- OWLAPI finds its parsers and writers through these service files. -->
+                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                <!-- Keeps one Apache licence and merges the NOTICE files of the bundled jars. -->
+                <transformer implementation="org.apache.maven.plugins.shade.resource.ApacheLicenseResourceTransformer"/>
+                <transformer implementation="org.apache.maven.plugins.shade.resource.ApacheNoticeResourceTransformer"/>
+                <!-- Two Axiom jars each describe themselves in this file; keep both descriptions. -->
+                <transformer implementation="org.apache.maven.plugins.shade.resource.XmlAppendingTransformer">
+                  <resource>META-INF/axiom.xml</resource>
+                </transformer>
+              </transformers>
+              <filters>
+                <filter>
+                  <artifact>*:*</artifact>
+                  <excludes>
+                    <!-- Signatures of the original jars do not match the combined jar. -->
+                    <exclude>META-INF/*.SF</exclude>
+                    <exclude>META-INF/*.DSA</exclude>
+                    <exclude>META-INF/*.RSA</exclude>
+                    <exclude>module-info.class</exclude>
+                    <exclude>META-INF/versions/*/module-info.class</exclude>
+                    <!-- Build information of each bundled jar, which the tool does not use. -->
+                    <exclude>META-INF/maven/**</exclude>
+                    <exclude>META-INF/MANIFEST.MF</exclude>
+                    <exclude>META-INF/DEPENDENCIES</exclude>
+                    <exclude>META-INF/proguard/**</exclude>
+                  </excludes>
+                </filter>
+                <filter>
+                  <!-- The same two OSGi helper classes are in geronimo-activation too. -->
+                  <artifact>org.apache.geronimo.specs:geronimo-javamail_1.4_spec</artifact>
+                  <excludes>
+                    <exclude>org/apache/geronimo/osgi/**</exclude>
+                  </excludes>
+                </filter>
+              </filters>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
 </project>

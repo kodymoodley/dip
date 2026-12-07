@@ -5,8 +5,10 @@ import static io.github.kodymoodley.dip.Owl.not;
 import static io.github.kodymoodley.dip.Owl.or;
 import static io.github.kodymoodley.dip.Owl.sub;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.semanticweb.owlapi.model.OWLClass;
 
@@ -40,5 +42,24 @@ class DefaultTest {
   @SuppressWarnings("NullAway") // passes null on purpose
   void nullConsequentIsRejected() {
     assertThatNullPointerException().isThrownBy(() -> new Default(BIRD, null));
+  }
+
+  @Test
+  void disjointClassesGiveTheirUnionUsuallyOutsideTheirIntersection() {
+    assertThat(Default.forDisjointClasses(cls("A"), cls("B")))
+        .isEqualTo(new Default(or(cls("A"), cls("B")), not(Owl.and(cls("A"), cls("B")))));
+  }
+
+  @Test
+  void equivalentClassesGiveTheirUnionUsuallyInTheirIntersection() {
+    assertThat(Default.forEquivalentClasses(List.of(cls("A"), cls("B"), cls("C"))))
+        .isEqualTo(
+            new Default(or(cls("A"), cls("B"), cls("C")), Owl.and(cls("A"), cls("B"), cls("C"))));
+  }
+
+  @Test
+  void equivalenceOfFewerThanTwoClassesIsRejected() {
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> Default.forEquivalentClasses(List.of(cls("A"))));
   }
 }
