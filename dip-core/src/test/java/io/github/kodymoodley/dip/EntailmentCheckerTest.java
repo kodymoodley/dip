@@ -21,7 +21,6 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.semanticweb.HermiT.ReasonerFactory;
 import org.semanticweb.HermiT.datatypes.MalformedLiteralException;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClass;
@@ -35,8 +34,7 @@ class EntailmentCheckerTest {
   private static final OWLClass B = cls("B");
   private static final OWLClass C = cls("C");
   private static final OWLObjectProperty R = property("r");
-  private static final CheckedReasonerFactory HERMIT =
-      CheckedReasonerFactory.check(new ReasonerFactory());
+  private static final CheckedReasonerFactory HERMIT = CheckedReasonerFactory.hermit();
 
   /// A data property assertion with a literal that is not an integer, which HermiT rejects.
   private static final OWLAxiom MALFORMED_LITERAL =

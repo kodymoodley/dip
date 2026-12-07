@@ -19,6 +19,9 @@ import org.semanticweb.owlapi.model.parameters.Imports;
 /// A defeasible knowledge base: strict TBox and RBox axioms, defaults, and ABox assertions.
 record KnowledgeBase(Set<OWLAxiom> strict, List<Default> defaults, Set<OWLAxiom> abox) {
 
+  /// The annotation property that marks an axiom as defeasible (docs/algorithms.md, Section 2).
+  static final IRI DEFEASIBLE = IRI.create("http://cair.org.za/defeasible");
+
   /// Identical defaults are kept once: lexicographic closure counts defaults, so a duplicate
   /// would weigh twice.
   KnowledgeBase {

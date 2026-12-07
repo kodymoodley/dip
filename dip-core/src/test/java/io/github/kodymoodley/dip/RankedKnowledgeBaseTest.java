@@ -10,13 +10,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
-import org.semanticweb.HermiT.ReasonerFactory;
 import org.semanticweb.owlapi.model.OWLClass;
 
 class RankedKnowledgeBaseTest {
 
-  private static final CheckedReasonerFactory HERMIT =
-      CheckedReasonerFactory.check(new ReasonerFactory());
+  private static final CheckedReasonerFactory HERMIT = CheckedReasonerFactory.hermit();
 
   private static final OWLClass BIRD = cls("Bird");
   private static final OWLClass PENGUIN = cls("Penguin");

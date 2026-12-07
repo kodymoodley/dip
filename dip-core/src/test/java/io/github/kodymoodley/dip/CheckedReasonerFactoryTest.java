@@ -18,7 +18,7 @@ class CheckedReasonerFactoryTest {
 
   @Test
   void aReasonerThatIgnoresAxiomsIsRejected() {
-    // OWLAPI's structural reasoner only looks at the form of axioms (legacy finding L19).
+    // OWLAPI's structural reasoner only looks at the form of axioms (docs/audit.md, finding L19).
     assertThatIllegalArgumentException()
         .isThrownBy(() -> CheckedReasonerFactory.check(new StructuralReasonerFactory()))
         .withMessageContaining("Structural")

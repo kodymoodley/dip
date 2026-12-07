@@ -1,11 +1,8 @@
 package io.github.kodymoodley.dip;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import org.semanticweb.owlapi.model.OWLAxiom;
 
@@ -30,7 +27,7 @@ public record Ranking(
   /// @throws NullPointerException if any argument or element is null
   /// @throws IllegalArgumentException if a rank is empty or a default appears more than once
   public Ranking {
-    strictAxioms = orderedCopy(strictAxioms);
+    strictAxioms = Ordered.copyOf(strictAxioms);
     ranks = ranks.stream().map(List::copyOf).toList();
     infiniteRank = List.copyOf(infiniteRank);
     Set<Default> seen = new HashSet<>();
@@ -71,13 +68,5 @@ public record Ranking(
         throw new IllegalArgumentException("A default appears more than once: " + d);
       }
     }
-  }
-
-  private static Set<OWLAxiom> orderedCopy(Set<OWLAxiom> axioms) {
-    LinkedHashSet<OWLAxiom> copy = new LinkedHashSet<>();
-    for (OWLAxiom axiom : axioms) {
-      copy.add(Objects.requireNonNull(axiom, "axiom"));
-    }
-    return Collections.unmodifiableSequencedSet(copy);
   }
 }

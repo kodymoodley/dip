@@ -11,7 +11,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.BiPredicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.semanticweb.owlapi.apibinding.OWLManager;
@@ -29,8 +28,6 @@ import org.semanticweb.owlapi.model.OWLOntologyManager;
 /// Usage: `CaseRunner <test-cases-dir> [case-id ...]`. Exits with status 1 if any check fails.
 public final class CaseRunner {
 
-  private static final IRI DEFEASIBLE = IRI.create("http://cair.org.za/defeasible");
-
   /// The closures, weakest first. Each one contains the one before it (TOCL Lemma 4 and
   /// Section 5 for the first step, RelC Propositions 2 and 5 for the others).
   private static final List<String> CLOSURES =
@@ -41,10 +38,18 @@ public final class CaseRunner {
       List.of("rational", "basicRelevant", "minimalRelevant", "lexicographic");
 
   private final List<String> failures = new ArrayList<>();
+
+  /// Whether to print how long each case takes: when run as a program, not inside the build.
+  private final boolean printTimes;
+
   private int checks;
 
+  private CaseRunner(boolean printTimes) {
+    this.printTimes = printTimes;
+  }
+
   public static void main(String[] args) throws IOException, OWLOntologyCreationException {
-    CaseRunner runner = new CaseRunner();
+    CaseRunner runner = new CaseRunner(true);
     runner.runFolder(Path.of(args[0]), Set.copyOf(List.of(args).subList(1, args.length)));
     System.out.printf("%n%d checks, %d failed%n", runner.checks, runner.failures.size());
     runner.failures.forEach(f -> System.out.println("FAIL " + f));
@@ -54,7 +59,7 @@ public final class CaseRunner {
   /// Checks every case in `folder` and returns the failed checks, one line each. An empty list
   /// means every expectation holds.
   static List<String> failures(Path folder) throws IOException, OWLOntologyCreationException {
-    CaseRunner runner = new CaseRunner();
+    CaseRunner runner = new CaseRunner(false);
     runner.runFolder(folder, Set.of());
     return List.copyOf(runner.failures);
   }
@@ -81,7 +86,8 @@ public final class CaseRunner {
             folder.resolve(testCase.get("ontology").asText()).toFile());
     ManchesterParser parser = new ManchesterParser(ontology);
     ReferenceReasoner reasoner =
-        new ReferenceReasoner(KnowledgeBase.from(ontology, DEFEASIBLE), new Classical());
+        new ReferenceReasoner(
+            KnowledgeBase.from(ontology, KnowledgeBase.DEFEASIBLE), new Classical());
     OWLDataFactory df = manager.getOWLDataFactory();
 
     boolean consistent = reasoner.consistent();
@@ -107,7 +113,9 @@ public final class CaseRunner {
         checkAbox(id, testCase.get("abox"), reasoner, parser);
       }
     }
-    System.out.printf("%-34s %6d ms%n", id, (System.nanoTime() - start) / 1_000_000);
+    if (printTimes) {
+      System.out.printf("%-34s %6d ms%n", id, (System.nanoTime() - start) / 1_000_000);
+    }
   }
 
   private void checkRanking(
@@ -117,14 +125,14 @@ public final class CaseRunner {
       ManchesterParser parser,
       OWLDataFactory df) {
     List<Set<OWLAxiom>> expectedRanks = new ArrayList<>();
-    expected.get("ranks").forEach(rank -> expectedRanks.add(axioms(parser, rank)));
+    expected.get("ranks").forEach(rank -> expectedRanks.add(parser.subClassAxioms(rank)));
     List<Set<OWLAxiom>> actualRanks =
         reasoner.ranking().ranks().stream().map(rank -> axioms(rank, df)).toList();
     check(id, "ranks", expectedRanks, actualRanks);
     check(
         id,
         "infinite rank",
-        axioms(parser, expected.get("infinite")),
+        parser.subClassAxioms(expected.get("infinite")),
         axioms(reasoner.ranking().infinite(), df));
   }
 
@@ -134,10 +142,10 @@ public final class CaseRunner {
   private void checkEntailment(
       String id, JsonNode entailment, ReferenceReasoner reasoner, ManchesterParser parser) {
     String query = entailment.get("query").asText();
-    boolean defeasible = query.contains("|~");
-    String[] sides = defeasible ? query.split("\\|~") : query.split(" SubClassOf ");
-    OWLClassExpression sub = parser.concept(sides[0].strip());
-    OWLClassExpression sup = parser.concept(sides[1].strip());
+    ManchesterParser.Query parsed = parser.query(query);
+    boolean defeasible = parsed.defeasible();
+    OWLClassExpression sub = parsed.sub();
+    OWLClassExpression sup = parsed.sup();
     JsonNode expected = entailment.get("expected");
     checkNames(id, "'" + query + "' expected", expected, CLOSURES);
 
@@ -145,7 +153,7 @@ public final class CaseRunner {
     List<Boolean> actualAnswers = new ArrayList<>();
     for (String closure : CLOSURES) {
       boolean actual =
-          defeasible ? closure(closure, reasoner).test(sub, sup) : reasoner.classical(sub, sup);
+          defeasible ? reasoner.entailsDefault(closure, sub, sup) : reasoner.classical(sub, sup);
       expectedAnswers.add(expected.path(closure).asBoolean());
       actualAnswers.add(actual);
       check(id, "'" + query + "' [" + closure + "]", expected.path(closure).asBoolean(), actual);
@@ -160,18 +168,6 @@ public final class CaseRunner {
         "'" + query + "' computed answers follow the strength order",
         true,
         ordered(actualAnswers));
-  }
-
-  private static BiPredicate<OWLClassExpression, OWLClassExpression> closure(
-      String name, ReferenceReasoner reasoner) {
-    return switch (name) {
-      case "preferential" -> reasoner::preferential;
-      case "rational" -> reasoner::rational;
-      case "basicRelevant" -> (c, d) -> reasoner.relevant(c, d, false);
-      case "minimalRelevant" -> (c, d) -> reasoner.relevant(c, d, true);
-      case "lexicographic" -> reasoner::lexicographic;
-      default -> throw new IllegalArgumentException("Unknown closure " + name);
-    };
   }
 
   /// True when no `true` is followed by a `false`.
@@ -232,12 +228,12 @@ public final class CaseRunner {
   private void checkAsIndividual(
       String id, JsonNode entailment, ReferenceReasoner reasoner, ManchesterParser parser) {
     String query = entailment.get("query").asText();
-    if (!query.contains("|~")) {
+    ManchesterParser.Query parsed = parser.query(query);
+    if (!parsed.defeasible()) {
       return;
     }
-    String[] sides = query.split("\\|~");
-    OWLClassExpression sub = parser.concept(sides[0].strip());
-    OWLClassExpression sup = parser.concept(sides[1].strip());
+    OWLClassExpression sub = parsed.sub();
+    OWLClassExpression sup = parsed.sup();
     if (reasoner.conceptRank(sub) instanceof ReferenceReasoner.ConceptRank.Infinite) {
       return;
     }
@@ -289,14 +285,5 @@ public final class CaseRunner {
     if (!expected.equals(actual)) {
       failures.add(id + ": " + what + ": expected " + expected + ", got " + actual);
     }
-  }
-
-  /// The axioms written `C SubClassOf D` in a JSON array.
-  private static Set<OWLAxiom> axioms(ManchesterParser parser, JsonNode texts) {
-    Set<OWLAxiom> result = new HashSet<>();
-    for (JsonNode text : texts) {
-      result.add(parser.subClassAxiom(text.asText()));
-    }
-    return result;
   }
 }

@@ -2,7 +2,6 @@ package io.github.kodymoodley.dip;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -43,14 +42,20 @@ final class RankedKnowledgeBase implements AutoCloseable {
     List<Default> remaining = knowledgeBase.defaults();
     List<Default> infiniteRank = new ArrayList<>();
     EntailmentChecker checker = EntailmentChecker.of(factory, strictAxioms);
+    // The checker is closed on every way out except a normal return, which hands it over. A
+    // finally block, unlike a catch, also covers errors such as StackOverflowError.
+    boolean handedOver = false;
     try {
       while (true) {
         List<List<Default>> sequence = exceptionalitySequence(checker, remaining);
         List<Default> totallyExceptional = sequence.getLast();
         if (totallyExceptional.isEmpty()) {
           var ranking = new Ranking(strictAxioms, ranksOf(sequence), infiniteRank);
-          return new RankedKnowledgeBase(
-              ranking, checker, isConsistent(checker, knowledgeBase.assertions()));
+          var ranked =
+              new RankedKnowledgeBase(
+                  ranking, checker, isConsistent(checker, knowledgeBase.assertions()));
+          handedOver = true;
+          return ranked;
         }
         infiniteRank.addAll(totallyExceptional);
         List<OWLAxiom> added =
@@ -59,11 +64,12 @@ final class RankedKnowledgeBase implements AutoCloseable {
         EntailmentChecker next = checker.with(added);
         checker.close();
         checker = next;
-        remaining = without(remaining, totallyExceptional);
+        remaining = Ordered.without(remaining, totallyExceptional);
       }
-    } catch (RuntimeException e) {
-      checker.close();
-      throw e;
+    } finally {
+      if (!handedOver) {
+        checker.close();
+      }
     }
   }
 
@@ -93,16 +99,33 @@ final class RankedKnowledgeBase implements AutoCloseable {
   ///
   /// @throws ReasonerFailureException if the reasoner fails
   Rank rankOf(OWLClassExpression concept) {
-    Objects.requireNonNull(concept, "concept");
-    if (!strictChecker.isSatisfiable(concept)) {
+    if (!isSatisfiable(concept)) {
       return new Rank.Infinite();
     }
-    for (int i = 0; i <= ranking.highestRank(); i++) {
-      if (fits(ranking.fromRank(i), concept)) {
-        return new Rank.Finite(i);
-      }
-    }
-    return new Rank.Finite(ranking.highestRank() + 1);
+    return new Rank.Finite(DefaultSelection.firstFittingRank(ranking, d -> fits(d, concept)));
+  }
+
+  /// Whether the concept is satisfiable with respect to T*, that is, whether its rank is finite.
+  ///
+  /// @throws ReasonerFailureException if the reasoner fails
+  boolean isSatisfiable(OWLClassExpression concept) {
+    return strictChecker.isSatisfiable(Objects.requireNonNull(concept, "concept"));
+  }
+
+  /// Whether T* entails `sub ⊑ sup` (docs/algorithms.md, Section 6.1).
+  ///
+  /// @throws ReasonerFailureException if the reasoner fails
+  boolean entailsSubsumption(OWLClassExpression sub, OWLClassExpression sup) {
+    return strictChecker.entails(sub, sup);
+  }
+
+  /// Whether T* entails `⊓S̄ ⊓ sub ⊑ sup`, where S is `defaults`: whether `sup` follows for a
+  /// `sub` to which the defaults apply.
+  ///
+  /// @throws ReasonerFailureException if the reasoner fails
+  boolean entailsWithDefaults(
+      Collection<Default> defaults, OWLClassExpression sub, OWLClassExpression sup) {
+    return strictChecker.entails(withDefaultsApplied(defaults, sub), sup);
   }
 
   /// Disposes of the reasoner. This instance must not be used afterwards.
@@ -113,8 +136,13 @@ final class RankedKnowledgeBase implements AutoCloseable {
 
   private static boolean fits(
       EntailmentChecker checker, Collection<Default> defaults, OWLClassExpression concept) {
-    return checker.isSatisfiable(
-        Concepts.and(List.of(Default.conjunctionOfMaterialisations(defaults), concept)));
+    return checker.isSatisfiable(withDefaultsApplied(defaults, concept));
+  }
+
+  /// `⊓S̄ ⊓ concept`: the concept with the materialisations of the defaults S applied to it.
+  private static OWLClassExpression withDefaultsApplied(
+      Collection<Default> defaults, OWLClassExpression concept) {
+    return Concepts.and(List.of(Default.conjunctionOfMaterialisations(defaults), concept));
   }
 
   /// E₀ = `defaults`, Eᵢ₊₁ = the defaults in Eᵢ whose antecedent Eᵢ does not fit, up to and
@@ -138,7 +166,7 @@ final class RankedKnowledgeBase implements AutoCloseable {
   private static List<List<Default>> ranksOf(List<List<Default>> sequence) {
     List<List<Default>> ranks = new ArrayList<>();
     for (int j = 0; j < sequence.size() - 1; j++) {
-      ranks.add(without(sequence.get(j), sequence.get(j + 1)));
+      ranks.add(Ordered.without(sequence.get(j), sequence.get(j + 1)));
     }
     return ranks;
   }
@@ -150,11 +178,5 @@ final class RankedKnowledgeBase implements AutoCloseable {
     try (var withAssertions = strictChecker.with(assertions)) {
       return withAssertions.isConsistent();
     }
-  }
-
-  /// The defaults in `all` that are not in `removed`, in the order of `all`.
-  private static List<Default> without(List<Default> all, List<Default> removed) {
-    Set<Default> toRemove = new HashSet<>(removed);
-    return all.stream().filter(d -> !toRemove.contains(d)).toList();
   }
 }

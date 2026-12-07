@@ -4,24 +4,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.kodymoodley.dip.TestCases.TestCase;
-import io.github.kodymoodley.dip.reference.ManchesterParser;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.semanticweb.HermiT.ReasonerFactory;
 import org.semanticweb.owlapi.model.OWLAxiom;
 
 /// Checks consistency, the ranking and concept ranks against the expected answers in
 /// `test-cases/`, which come from the papers (test-cases/README.md).
 class RankingTestCasesTest {
 
-  private static final CheckedReasonerFactory HERMIT =
-      CheckedReasonerFactory.check(new ReasonerFactory());
+  private static final CheckedReasonerFactory HERMIT = CheckedReasonerFactory.hermit();
 
   static Stream<TestCase> allCases() {
     return TestCases.all();
@@ -52,14 +48,16 @@ class RankingTestCasesTest {
   void theRankingIsAsExpected(TestCase testCase) {
     JsonNode expected = testCase.expected().get("ranking");
     List<Set<OWLAxiom>> expectedRanks = new ArrayList<>();
-    expected.get("ranks").forEach(rank -> expectedRanks.add(axioms(testCase.parser(), rank)));
+    expected
+        .get("ranks")
+        .forEach(rank -> expectedRanks.add(testCase.parser().subClassAxioms(rank)));
     try (var ranked = rank(testCase)) {
       List<Set<OWLAxiom>> actualRanks =
-          ranked.ranking().ranks().stream().map(this::axioms).toList();
+          ranked.ranking().ranks().stream().map(TestCases::asAxioms).toList();
       assertThat(actualRanks).as("ranks").isEqualTo(expectedRanks);
-      assertThat(axioms(ranked.ranking().infiniteRank()))
+      assertThat(TestCases.asAxioms(ranked.ranking().infiniteRank()))
           .as("infinite rank")
-          .isEqualTo(axioms(testCase.parser(), expected.get("infinite")));
+          .isEqualTo(testCase.parser().subClassAxioms(expected.get("infinite")));
     }
   }
 
@@ -82,21 +80,5 @@ class RankingTestCasesTest {
 
   private static RankedKnowledgeBase rank(TestCase testCase) {
     return RankedKnowledgeBase.of(KnowledgeBase.from(testCase.ontology()), HERMIT);
-  }
-
-  private Set<OWLAxiom> axioms(List<Default> defaults) {
-    Set<OWLAxiom> result = new HashSet<>();
-    for (Default d : defaults) {
-      result.add(d.asSubClassOf());
-    }
-    return result;
-  }
-
-  private static Set<OWLAxiom> axioms(ManchesterParser parser, JsonNode texts) {
-    Set<OWLAxiom> result = new HashSet<>();
-    for (JsonNode text : texts) {
-      result.add(parser.subClassAxiom(text.asText()));
-    }
-    return result;
   }
 }
