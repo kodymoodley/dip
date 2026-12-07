@@ -7,9 +7,13 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.semanticweb.owlapi.apibinding.OWLManager;
+import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyCreationException;
 
@@ -17,8 +21,10 @@ import org.semanticweb.owlapi.model.OWLOntologyCreationException;
 /// for each case (test-cases/README.md).
 final class TestCases {
 
-  /// The folder of test cases. Maven runs tests with the module folder as the working directory.
-  static final Path FOLDER = Path.of("..", "test-cases");
+  /// The folder of test cases: the nearest `test-cases` folder in the working directory or one
+  /// of its parents. Maven runs tests in the module folder and an IDE may run them in the
+  /// repository folder; both find it.
+  static final Path FOLDER = findFolder();
 
   /// One test case.
   ///
@@ -36,6 +42,17 @@ final class TestCases {
   }
 
   private TestCases() {}
+
+  /// The name a closure has in the test cases and in the reference reasoner.
+  static String nameOf(Closure closure) {
+    return switch (closure) {
+      case PREFERENTIAL -> "preferential";
+      case RATIONAL -> "rational";
+      case BASIC_RELEVANT -> "basicRelevant";
+      case MINIMAL_RELEVANT -> "minimalRelevant";
+      case LEXICOGRAPHIC -> "lexicographic";
+    };
+  }
 
   /// Every case, in the order of the file names.
   static Stream<TestCase> all() {
@@ -55,6 +72,24 @@ final class TestCases {
     } catch (OWLOntologyCreationException e) {
       throw new IllegalStateException("Cannot load " + ontologyFile, e);
     }
+  }
+
+  /// The defaults as strict subclass axioms `C ⊑ D`, for comparing them with expected answers.
+  static Set<OWLAxiom> asAxioms(Collection<Default> defaults) {
+    Set<OWLAxiom> result = new HashSet<>();
+    for (Default d : defaults) {
+      result.add(d.asSubClassOf());
+    }
+    return result;
+  }
+
+  private static Path findFolder() {
+    for (Path dir = Path.of("").toAbsolutePath(); dir != null; dir = dir.getParent()) {
+      if (Files.isDirectory(dir.resolve("test-cases"))) {
+        return dir.resolve("test-cases");
+      }
+    }
+    throw new IllegalStateException("No test-cases folder in the working directory or above it");
   }
 
   private static TestCase read(Path jsonFile) {

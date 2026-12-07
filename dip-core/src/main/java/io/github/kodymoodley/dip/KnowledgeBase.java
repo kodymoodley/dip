@@ -1,8 +1,6 @@
 package io.github.kodymoodley.dip;
 
 import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -150,11 +148,13 @@ public record KnowledgeBase(
   }
 
   /// An unmodifiable copy in the same order, with every axiom's annotations removed.
-  private static Set<OWLAxiom> withoutAnnotations(Collection<OWLAxiom> axioms) {
-    LinkedHashSet<OWLAxiom> copy = new LinkedHashSet<>();
+  ///
+  /// @throws NullPointerException if an axiom is null
+  private static Set<OWLAxiom> withoutAnnotations(Set<OWLAxiom> axioms) {
+    List<OWLAxiom> stripped = new ArrayList<>();
     for (OWLAxiom axiom : axioms) {
-      copy.add(Objects.requireNonNull(axiom, "axiom").getAxiomWithoutAnnotations());
+      stripped.add(Objects.requireNonNull(axiom, "axiom").getAxiomWithoutAnnotations());
     }
-    return Collections.unmodifiableSequencedSet(copy);
+    return Ordered.copyOf(stripped);
   }
 }

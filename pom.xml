@@ -102,12 +102,13 @@
             <compilerArgs>
               <arg>-Xlint:all</arg>
               <arg>-Werror</arg>
-              <!-- NullAway checks the JSpecify annotations (@NullMarked, @Nullable); javac ignores them.
-                   Only NullAway is turned on. It runs at build time and adds nothing to the published jars.
+              <!-- Error Prone runs its default checks, which -Werror turns into errors, and NullAway,
+                   which checks the JSpecify annotations (@NullMarked, @Nullable) that javac ignores.
+                   Both run at build time and add nothing to the published jars.
                    Error Prone needs the flags in .mvn/jvm.config. -->
               <arg>-XDcompilePolicy=simple</arg>
               <arg>--should-stop=ifError=FLOW</arg>
-              <arg>-Xplugin:ErrorProne -XepDisableAllChecks -Xep:NullAway:ERROR -XepOpt:NullAway:OnlyNullMarked=true -XepOpt:NullAway:JSpecifyMode=true</arg>
+              <arg>-Xplugin:ErrorProne -Xep:NullAway:ERROR -XepOpt:NullAway:OnlyNullMarked=true -XepOpt:NullAway:JSpecifyMode=true</arg>
             </compilerArgs>
             <annotationProcessorPaths>
               <path>
@@ -128,6 +129,9 @@
           <artifactId>maven-surefire-plugin</artifactId>
           <version>3.6.1</version>
           <configuration>
+            <!-- AssertJ's soft assertions use ByteBuddy, which still calls sun.misc.Unsafe. Java 25
+                 warns about that on every test run; this allows it without the warning. -->
+            <argLine>--sun-misc-unsafe-memory-access=allow</argLine>
             <systemPropertyVariables>
               <!-- OWLAPI logs through SLF4J, and the tests need no log output. This stops SLF4J
                    from warning that no logging backend is on the class path. -->

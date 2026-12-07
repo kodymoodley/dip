@@ -2,7 +2,6 @@ package io.github.kodymoodley.dip;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -67,7 +66,7 @@ final class EntailmentChecker implements AutoCloseable {
   static EntailmentChecker of(
       CheckedReasonerFactory factory, Collection<? extends OWLAxiom> axioms) {
     return new EntailmentChecker(
-        Objects.requireNonNull(factory, "factory"), orderedCopy(axioms), false);
+        Objects.requireNonNull(factory, "factory"), Ordered.copyOf(axioms), false);
   }
 
   /// A checker for these axioms together with `more`, with a reasoner from the same factory.
@@ -80,7 +79,7 @@ final class EntailmentChecker implements AutoCloseable {
     Set<OWLAxiom> union = new LinkedHashSet<>(axioms);
     union.addAll(more);
     // If the reasoner needed the split form for these axioms, it will need it for more axioms too.
-    return new EntailmentChecker(factory, orderedCopy(union), split);
+    return new EntailmentChecker(factory, Ordered.copyOf(union), split);
   }
 
   /// Whether the axioms have a model.
@@ -118,11 +117,17 @@ final class EntailmentChecker implements AutoCloseable {
   /// and [#loadAxioms] must see those errors to retry. On failure the reasoner is disposed of.
   private Loaded load(Set<OWLAxiom> toLoad, boolean split) {
     OWLReasoner loaded = factory.createReasoner(toLoad);
+    // A finally block, unlike a catch, also disposes of the reasoner after an error such as
+    // StackOverflowError.
+    boolean answered = false;
     try {
-      return new Loaded(loaded, split, loaded.isConsistent());
-    } catch (RuntimeException e) {
-      loaded.dispose();
-      throw e;
+      var result = new Loaded(loaded, split, loaded.isConsistent());
+      answered = true;
+      return result;
+    } finally {
+      if (!answered) {
+        loaded.dispose();
+      }
     }
   }
 
@@ -166,16 +171,6 @@ final class EntailmentChecker implements AutoCloseable {
   private ReasonerFailureException failure(String task, RuntimeException cause) {
     return new ReasonerFailureException(
         factory.reasonerName() + " failed while " + task + ": " + cause.getMessage(), cause);
-  }
-
-  /// A copy that keeps the order of the axioms, so that every run gives the reasoner the axioms
-  /// in the same order.
-  private static Set<OWLAxiom> orderedCopy(Collection<? extends OWLAxiom> axioms) {
-    LinkedHashSet<OWLAxiom> copy = new LinkedHashSet<>();
-    for (OWLAxiom axiom : axioms) {
-      copy.add(Objects.requireNonNull(axiom, "axiom"));
-    }
-    return Collections.unmodifiableSequencedSet(copy);
   }
 
   /// The same axioms with every class axiom written as `SubClassOf` axioms, and each

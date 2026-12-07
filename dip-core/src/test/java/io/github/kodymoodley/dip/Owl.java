@@ -51,6 +51,11 @@ final class Owl {
     return DF.getOWLNamedIndividual(IRI.create(NAMESPACE + name));
   }
 
+  /// The default `name ⊑~ nameTypical`, for tests where only the identity of a default matters.
+  static Default defaultNamed(String name) {
+    return new Default(cls(name), cls(name + "Typical"));
+  }
+
   static OWLSubClassOfAxiom sub(OWLClassExpression sub, OWLClassExpression sup) {
     return DF.getOWLSubClassOfAxiom(sub, sup);
   }

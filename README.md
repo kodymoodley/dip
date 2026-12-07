@@ -24,11 +24,10 @@ Done so far:
 - [reference/](reference): a slow reasoner that follows the definitions step by step and
   checks every answer in `test-cases/`.
 
-In progress: the library (`dip-core`). So far it can read a knowledge base from an ontology,
-rank its defaults, give the rank of any concept and say whether the knowledge base is
-consistent. Its checks for classical entailment work with any suitable OWL reasoner. The
-closures come next, then the public entry point.
-The command-line tool (`dip-cli`) is still empty.
+In progress: the library (`dip-core`). It reads a knowledge base from an ontology, ranks its
+defaults, and answers whether a default `C ⊑~ D` follows in preferential, rational, basic
+relevant, minimal relevant or lexicographic closure. The entry point is `DefeasibleReasoner`.
+Questions about individuals come next.
 
 ## Layout
 
@@ -52,11 +51,31 @@ SubClassOf(Annotation(<http://cair.org.za/defeasible> "true"^^xsd:boolean) :Bird
 `DisjointClasses` and `EquivalentClasses` can be marked the same way (see
 [docs/algorithms.md](docs/algorithms.md), Section 2).
 
+## Using the library
+
+```java
+OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+OWLOntology ontology = manager.loadOntologyFromOntologyDocument(new File("birds.owl"));
+OWLDataFactory df = manager.getOWLDataFactory();
+OWLClass penguin = df.getOWLClass("http://example.org/birds#Penguin");
+OWLClass flies = df.getOWLClass("http://example.org/birds#Flies");
+
+try (DefeasibleReasoner reasoner = DefeasibleReasoner.of(KnowledgeBase.from(ontology))) {
+  if (reasoner.isConsistent()) {
+    // Do typical penguins fly, in rational closure?
+    boolean penguinsFly = reasoner.entailsDefault(Closure.RATIONAL, penguin, flies);
+  }
+}
+```
+
+`DefeasibleReasoner.of(knowledgeBase, reasonerFactory)` uses another OWL reasoner instead of
+HermiT.
+
 ## Choosing a classical reasoner
 
 DIP reduces every defeasible question to classical entailment checks, so it can work with any
 OWL reasoner (any OWLAPI `OWLReasonerFactory`) that is sound and complete for the checks it
-asks. HermiT will be the default and is recommended for OWL 2 DL.
+asks. HermiT is the default and is recommended for OWL 2 DL.
 
 The checks use negation and disjunction even when your ontology does not, so the reasoner must
 be complete for at least ALC plus whatever your ontology uses. An EL-only reasoner such as ELK

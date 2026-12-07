@@ -3,7 +3,9 @@ package io.github.kodymoodley.dip;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
+import org.semanticweb.HermiT.ReasonerFactory;
 import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAxiom;
@@ -46,7 +48,7 @@ final class CheckedReasonerFactory {
   ///
   /// The questions use negation, disjunction, both role restrictions and an assertion, as the
   /// defeasible checks do. A reasoner that ignores axioms, such as Protégé's "None" or OWLAPI's
-  /// structural reasoner, fails them (legacy finding L19).
+  /// structural reasoner, fails them (docs/audit.md, finding L19).
   ///
   /// @param factory the factory to check
   /// @return the same factory, marked as checked
@@ -57,6 +59,17 @@ final class CheckedReasonerFactory {
     var checked = new CheckedReasonerFactory(Objects.requireNonNull(factory, "factory"));
     checked.askBasicQuestions();
     return checked;
+  }
+
+  /// HermiT, checked once and shared. HermiT's factory keeps no state, so one checked instance
+  /// serves every caller.
+  static CheckedReasonerFactory hermit() {
+    return HermitHolder.HERMIT;
+  }
+
+  /// Holds the checked HermiT factory, so that the check runs the first time it is needed.
+  private static final class HermitHolder {
+    static final CheckedReasonerFactory HERMIT = check(new ReasonerFactory());
   }
 
   /// The name the reasoner gives itself, for messages.
@@ -86,13 +99,13 @@ final class CheckedReasonerFactory {
     OWLClass b = df.getOWLClass(IRI.create(CHECK_PREFIX + "B"));
     OWLClass c = df.getOWLClass(IRI.create(CHECK_PREFIX + "C"));
     OWLClass d = df.getOWLClass(IRI.create(CHECK_PREFIX + "D"));
-    OWLObjectProperty r = df.getOWLObjectProperty(IRI.create(CHECK_PREFIX + "r"));
-    OWLAxiom aHasBSuccessor = df.getOWLSubClassOfAxiom(a, df.getOWLObjectSomeValuesFrom(r, b));
+    OWLObjectProperty role = df.getOWLObjectProperty(IRI.create(CHECK_PREFIX + "r"));
+    OWLAxiom aHasBSuccessor = df.getOWLSubClassOfAxiom(a, df.getOWLObjectSomeValuesFrom(role, b));
     OWLAxiom bIsC = df.getOWLSubClassOfAxiom(b, c);
     Set<OWLAxiom> tbox = Set.of(aHasBSuccessor, bIsC);
     String given = "given A ⊑ ∃r.B and B ⊑ C";
     OWLClassExpression aWithNoCSuccessor =
-        Concepts.and(List.of(a, df.getOWLObjectAllValuesFrom(r, Concepts.not(c))));
+        Concepts.and(List.of(a, df.getOWLObjectAllValuesFrom(role, Concepts.not(c))));
     // The materialisation of A ⊑~ D, applied to an A that is not a D.
     OWLClassExpression aNotDWithDefault =
         Concepts.and(List.of(Concepts.or(List.of(Concepts.not(a), d)), a, Concepts.not(d)));
@@ -100,23 +113,31 @@ final class CheckedReasonerFactory {
         df.getOWLClassAssertionAxiom(
             aWithNoCSuccessor, df.getOWLNamedIndividual(IRI.create(CHECK_PREFIX + "x")));
 
-    requireRightAnswer(
-        answer(tbox, OWLReasoner::isConsistent), "said the axioms are inconsistent, " + given);
-    requireRightAnswer(
-        answer(tbox, reasoner -> reasoner.isSatisfiable(a)), "said A is unsatisfiable, " + given);
-    requireRightAnswer(
-        !answer(tbox, reasoner -> reasoner.isSatisfiable(aWithNoCSuccessor)),
-        "said A ⊓ ∀r.¬C is satisfiable, " + given);
-    requireRightAnswer(
-        !answer(tbox, reasoner -> reasoner.isSatisfiable(aNotDWithDefault)),
-        "said (¬A ⊔ D) ⊓ A ⊓ ¬D is satisfiable");
-    requireRightAnswer(
-        !answer(Set.of(aHasBSuccessor, bIsC, xHasNoCSuccessor), OWLReasoner::isConsistent),
-        "said (A ⊓ ∀r.¬C)(x) is consistent, " + given);
+    withReasoner(
+        tbox,
+        reasoner -> {
+          requireRightAnswer(
+              answer(reasoner, OWLReasoner::isConsistent),
+              "said the axioms are inconsistent, " + given);
+          requireRightAnswer(
+              answer(reasoner, r -> r.isSatisfiable(a)), "said A is unsatisfiable, " + given);
+          requireRightAnswer(
+              !answer(reasoner, r -> r.isSatisfiable(aWithNoCSuccessor)),
+              "said A ⊓ ∀r.¬C is satisfiable, " + given);
+          requireRightAnswer(
+              !answer(reasoner, r -> r.isSatisfiable(aNotDWithDefault)),
+              "said (¬A ⊔ D) ⊓ A ⊓ ¬D is satisfiable");
+        });
+    withReasoner(
+        Set.of(aHasBSuccessor, bIsC, xHasNoCSuccessor),
+        reasoner ->
+            requireRightAnswer(
+                !answer(reasoner, OWLReasoner::isConsistent),
+                "said (A ⊓ ∀r.¬C)(x) is consistent, " + given));
   }
 
-  /// Asks one question of a new reasoner for the axioms, and disposes of the reasoner.
-  private boolean answer(Set<OWLAxiom> axioms, Predicate<OWLReasoner> question) {
+  /// Makes a reasoner for the axioms, asks it the questions, and disposes of it.
+  private void withReasoner(Set<OWLAxiom> axioms, Consumer<OWLReasoner> questions) {
     OWLReasoner reasoner;
     try {
       reasoner = createReasoner(axioms);
@@ -124,11 +145,18 @@ final class CheckedReasonerFactory {
       throw failedOnCheck(e);
     }
     try {
+      questions.accept(reasoner);
+    } finally {
+      reasoner.dispose();
+    }
+  }
+
+  /// The reasoner's answer to one question, with any failure reported as a failed check.
+  private boolean answer(OWLReasoner reasoner, Predicate<OWLReasoner> question) {
+    try {
       return question.test(reasoner);
     } catch (RuntimeException e) {
       throw failedOnCheck(e);
-    } finally {
-      reasoner.dispose();
     }
   }
 
@@ -138,7 +166,8 @@ final class CheckedReasonerFactory {
           reasonerName()
               + " "
               + wrongAnswer
-              + ". DIP needs a reasoner that is sound and complete for the ontology's language and at least ALC.");
+              + ". DIP needs a reasoner that is sound and complete for the ontology's language "
+              + "and at least ALC.");
     }
   }
 

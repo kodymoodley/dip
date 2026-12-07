@@ -189,6 +189,21 @@ final class ReferenceReasoner {
     return classical.entails(ranking.strict(), df.getOWLSubClassOfAxiom(sub, sup));
   }
 
+  /// Whether `sub |~ sup` follows in the closure with the given name, as the test cases name
+  /// them: `preferential`, `rational`, `basicRelevant`, `minimalRelevant` or `lexicographic`.
+  ///
+  /// @throws IllegalArgumentException if the name is not one of these
+  boolean entailsDefault(String closure, OWLClassExpression sub, OWLClassExpression sup) {
+    return switch (closure) {
+      case "preferential" -> preferential(sub, sup);
+      case "rational" -> rational(sub, sup);
+      case "basicRelevant" -> relevant(sub, sup, false);
+      case "minimalRelevant" -> relevant(sub, sup, true);
+      case "lexicographic" -> lexicographic(sub, sup);
+      default -> throw new IllegalArgumentException("Unknown closure " + closure);
+    };
+  }
+
   /// Preferential entailment, TOCL Definition 10. `C |~ D` follows exactly when C has infinite
   /// rank in the knowledge base with `C |~ not D` added (see docs/algorithms.md, Section 6.3).
   /// The ranking is computed again for each query, because the added default changes it.
@@ -252,12 +267,12 @@ final class ReferenceReasoner {
     if (classical.unsatisfiable(ranking.strict(), sub)) {
       return true;
     }
-    return follows(relevantKept(fitsConcept(sub), minimal), sub, sup);
+    return follows(keptByRelevantLoop(fitsConcept(sub), minimal), sub, sup);
   }
 
   /// The defaults that Algorithm 3 (`minimal` false) or Algorithm 4 (`minimal` true) keeps.
   /// The empty set must fit, which the callers make sure of.
-  private List<Default> relevantKept(Predicate<List<Default>> fits, boolean minimal) {
+  private List<Default> keptByRelevantLoop(Predicate<List<Default>> fits, boolean minimal) {
     List<Set<Default>> sets = new ArrayList<>();
     for (Set<Default> justification : justifications(fits)) {
       sets.add(minimal ? lowestRanked(justification) : justification);
@@ -267,7 +282,9 @@ final class ReferenceReasoner {
 
     List<Default> kept = new ArrayList<>(ranking.fromRank(0));
     Set<Default> removed = new HashSet<>();
-    for (int i = 0; i <= ranking.top() && !kept.isEmpty() && someNotHit(sets, removed); i++) {
+    for (int i = 0;
+        i <= ranking.top() && !kept.isEmpty() && someConflictHasNoRemovedDefault(sets, removed);
+        i++) {
       List<Default> toRemove =
           ranking.ranks().get(i).stream().filter(relevantDefaults::contains).toList();
       kept.removeAll(toRemove);
@@ -305,7 +322,8 @@ final class ReferenceReasoner {
     return Set.of();
   }
 
-  private static boolean someNotHit(List<Set<Default>> sets, Set<Default> removed) {
+  private static boolean someConflictHasNoRemovedDefault(
+      List<Set<Default>> sets, Set<Default> removed) {
     return sets.stream().anyMatch(s -> s.stream().noneMatch(removed::contains));
   }
 
@@ -358,8 +376,8 @@ final class ReferenceReasoner {
   private List<List<Default>> choices(AboxClosure closure, Predicate<List<Default>> fits) {
     return switch (closure) {
       case RATIONAL -> List.of(ranking.fromRank(firstFittingRank(fits)));
-      case BASIC_RELEVANT -> List.of(relevantKept(fits, false));
-      case MINIMAL_RELEVANT -> List.of(relevantKept(fits, true));
+      case BASIC_RELEVANT -> List.of(keptByRelevantLoop(fits, false));
+      case MINIMAL_RELEVANT -> List.of(keptByRelevantLoop(fits, true));
       case LEXICOGRAPHIC -> lexicographicBases(fits);
     };
   }
