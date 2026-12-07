@@ -32,4 +32,10 @@ final class Ordered {
     Set<?> toRemove = new HashSet<>(removed);
     return all.stream().filter(element -> !toRemove.contains(element)).toList();
   }
+
+  /// The elements of `all` that are also in `other`, in the order of `all`.
+  static <T> List<T> intersection(List<T> all, Collection<?> other) {
+    Set<?> toKeep = new HashSet<>(other);
+    return all.stream().filter(toKeep::contains).toList();
+  }
 }

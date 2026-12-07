@@ -43,6 +43,18 @@ class RankingTestCasesTest {
     }
   }
 
+  /// The defaults of infinite rank are found pass by pass, but are listed in the order of the
+  /// knowledge base, so that a saved ranking reads back equal.
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("allCases")
+  void theDefaultsOfInfiniteRankAreInTheOrderOfTheKnowledgeBase(TestCase testCase) {
+    var kb = KnowledgeBase.from(testCase.ontology());
+    try (var ranked = RankedKnowledgeBase.of(kb, HERMIT)) {
+      List<Default> infinite = ranked.ranking().infiniteRank();
+      assertThat(infinite).isEqualTo(Ordered.intersection(kb.defaults(), infinite));
+    }
+  }
+
   @ParameterizedTest(name = "{0}")
   @MethodSource("consistentCasesWithARanking")
   void theRankingIsAsExpected(TestCase testCase) {

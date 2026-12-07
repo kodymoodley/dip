@@ -23,7 +23,8 @@ import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
 /// another reasoner is given. Any reasoner that is sound and complete for the ontology's
 /// language and at least ALC can be used (docs/algorithms.md, Section 9).
 ///
-/// The knowledge base is ranked when the reasoner is made. An inconsistent knowledge base would
+/// The knowledge base is ranked when the reasoner is made, unless a ranking computed before is
+/// given, for example one saved with [SavedRanking]. An inconsistent knowledge base would
 /// make every question hold, so questions about one throw instead; call [#isConsistent] first.
 ///
 /// Each instance holds an OWL reasoner, so close it when it is no longer needed. Not
@@ -40,11 +41,24 @@ public final class DefeasibleReasoner implements AutoCloseable {
   /// The extensions of each closure, worked out when first needed.
   private final Map<Closure, List<Set<OWLAxiom>>> extensions = new EnumMap<>(Closure.class);
 
-  private DefeasibleReasoner(KnowledgeBase knowledgeBase, CheckedReasonerFactory factory) {
+  private DefeasibleReasoner(
+      KnowledgeBase knowledgeBase, CheckedReasonerFactory factory, RankedKnowledgeBase ranked) {
     this.knowledgeBase = knowledgeBase;
     this.factory = factory;
-    this.ranked = RankedKnowledgeBase.of(knowledgeBase, factory);
+    this.ranked = ranked;
     this.individuals = Set.copyOf(Extensions.individualsOf(knowledgeBase.assertions()));
+  }
+
+  private static DefeasibleReasoner ranking(
+      KnowledgeBase knowledgeBase, CheckedReasonerFactory factory) {
+    return new DefeasibleReasoner(
+        knowledgeBase, factory, RankedKnowledgeBase.of(knowledgeBase, factory));
+  }
+
+  private static DefeasibleReasoner withRanking(
+      KnowledgeBase knowledgeBase, Ranking ranking, CheckedReasonerFactory factory) {
+    return new DefeasibleReasoner(
+        knowledgeBase, factory, RankedKnowledgeBase.of(knowledgeBase, ranking, factory));
   }
 
   /// A reasoner for the knowledge base that uses HermiT for classical checks.
@@ -55,7 +69,7 @@ public final class DefeasibleReasoner implements AutoCloseable {
   /// @throws ReasonerFailureException if HermiT fails on the knowledge base
   public static DefeasibleReasoner of(KnowledgeBase knowledgeBase) {
     Objects.requireNonNull(knowledgeBase, "knowledgeBase");
-    return new DefeasibleReasoner(knowledgeBase, CheckedReasonerFactory.hermit());
+    return ranking(knowledgeBase, CheckedReasonerFactory.hermit());
   }
 
   /// A reasoner for the knowledge base that uses the given OWL reasoner for classical checks.
@@ -70,7 +84,43 @@ public final class DefeasibleReasoner implements AutoCloseable {
   public static DefeasibleReasoner of(
       KnowledgeBase knowledgeBase, OWLReasonerFactory reasonerFactory) {
     Objects.requireNonNull(knowledgeBase, "knowledgeBase");
-    return new DefeasibleReasoner(knowledgeBase, CheckedReasonerFactory.check(reasonerFactory));
+    return ranking(knowledgeBase, CheckedReasonerFactory.check(reasonerFactory));
+  }
+
+  /// A reasoner for the knowledge base with a ranking computed before, for example one read by
+  /// [SavedRanking#load], so that the knowledge base is not ranked again. Uses HermiT.
+  ///
+  /// @param knowledgeBase the knowledge base
+  /// @param ranking its ranking
+  /// @return the reasoner
+  /// @throws NullPointerException if an argument is null
+  /// @throws IllegalArgumentException if the ranking does not have the defaults and strict
+  ///     axioms of the knowledge base
+  /// @throws ReasonerFailureException if HermiT fails on the knowledge base
+  public static DefeasibleReasoner of(KnowledgeBase knowledgeBase, Ranking ranking) {
+    Objects.requireNonNull(knowledgeBase, "knowledgeBase");
+    Objects.requireNonNull(ranking, "ranking");
+    return withRanking(knowledgeBase, ranking, CheckedReasonerFactory.hermit());
+  }
+
+  /// A reasoner for the knowledge base with a ranking computed before, using the given OWL
+  /// reasoner for classical checks.
+  ///
+  /// @param knowledgeBase the knowledge base
+  /// @param ranking its ranking
+  /// @param reasonerFactory makes the OWL reasoner; it must be sound and complete for the
+  ///     ontology's language and at least ALC
+  /// @return the reasoner
+  /// @throws NullPointerException if an argument is null
+  /// @throws IllegalArgumentException if the ranking does not have the defaults and strict
+  ///     axioms of the knowledge base, or if the OWL reasoner gets a basic check wrong or fails
+  ///     on it
+  /// @throws ReasonerFailureException if the OWL reasoner fails on the knowledge base
+  public static DefeasibleReasoner of(
+      KnowledgeBase knowledgeBase, Ranking ranking, OWLReasonerFactory reasonerFactory) {
+    Objects.requireNonNull(knowledgeBase, "knowledgeBase");
+    Objects.requireNonNull(ranking, "ranking");
+    return withRanking(knowledgeBase, ranking, CheckedReasonerFactory.check(reasonerFactory));
   }
 
   /// The ranking of the defaults. Available even when the knowledge base is inconsistent, to

@@ -20,6 +20,7 @@ Done so far:
   compute and which paper definition each part follows.
 - [docs/proofs.md](docs/proofs.md): proofs of results the specification uses that are not in the papers.
 - [docs/audit.md](docs/audit.md): where the legacy plugin differs from the specification, and why.
+- [docs/ranking-format.md](docs/ranking-format.md): the file format of a saved ranking.
 - [test-cases/](test-cases): small ontologies with the answers a correct reasoner must give.
 - [reference/](reference): a slow reasoner that follows the definitions step by step and
   checks every answer in `test-cases/`.
@@ -27,8 +28,8 @@ Done so far:
 In progress: the library (`dip-core`). It reads a knowledge base from an ontology, ranks its
 defaults, and answers whether a default `C ⊑~ D` follows in preferential, rational, basic
 relevant, minimal relevant or lexicographic closure. It also answers what typically holds for
-an individual, in every closure but preferential closure. The entry point is
-`DefeasibleReasoner`. Saving rankings comes next.
+an individual, in every closure but preferential closure, and can save a ranking to use again.
+The entry point is `DefeasibleReasoner`. The command-line tool comes next.
 
 ## Layout
 
@@ -81,6 +82,30 @@ is the usual answer; `entailsInstanceInSomeExtension` and `extensions` help to e
 
 `DefeasibleReasoner.of(knowledgeBase, reasonerFactory)` uses another OWL reasoner instead of
 HermiT.
+
+## Saving a ranking
+
+Ranking the knowledge base is the slow step. Save the ranking once and use it again until the
+strict axioms or the defaults change:
+
+```java
+KnowledgeBase kb = KnowledgeBase.from(ontology);
+Path file = Path.of("birds-ranking.ofn");
+try (DefeasibleReasoner reasoner = DefeasibleReasoner.of(kb)) {
+  SavedRanking.save(kb, reasoner.ranking(), file);
+}
+
+// Later, for example in another run:
+try (DefeasibleReasoner reasoner = DefeasibleReasoner.of(kb, SavedRanking.load(file, kb))) {
+  // ...
+} catch (RankingMismatchException e) {
+  // The ontology has changed since the ranking was saved: rank it again.
+}
+```
+
+The saved ranking is a separate small ontology; your ontology is not changed. It holds a
+fingerprint of the knowledge base, and `load` refuses a ranking saved for a different one. See
+[docs/ranking-format.md](docs/ranking-format.md).
 
 ## Choosing a classical reasoner
 
