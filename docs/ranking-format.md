@@ -1,0 +1,54 @@
+# Saved rankings: file format, version 1
+
+Ranking a knowledge base is the slow step of defeasible reasoning (docs/algorithms.md, Section 4). A ranking depends only on the strict axioms and the defaults, so it can be saved and used again until either of them changes. `SavedRanking` in `dip-core` writes and reads this format.
+
+The user's ontology is never changed. A saved ranking is a separate, small OWL ontology. `SavedRanking.save` writes it in OWL functional syntax, and `SavedRanking.load` reads only that syntax, because some of OWLAPI's other parsers accept broken text. Any OWL format can hold the ontology: load it yourself and pass it to `SavedRanking.fromOntology`.
+
+## Contents
+
+The ontology has no name, and holds:
+
+- the ontology annotation `<http://cair.org.za/rankingFormat>` with the literal `"1"`;
+- the ontology annotation `<http://cair.org.za/fingerprint>` with the fingerprint of the knowledge base (below);
+- for each default `C ⊑~ D` of the knowledge base, the axiom `SubClassOf(C D)` with two annotations:
+  - `<http://cair.org.za/defeasible>` with `"true"^^xsd:boolean`, so the axiom reads as a default in DIP and Protégé;
+  - `<http://cair.org.za/rank>` with the rank: an `xsd:integer` from 0 up, or the text `"infinite"`.
+
+Defaults that come from a defeasible `DisjointClasses` or `EquivalentClasses` axiom are saved in their `SubClassOf` form (docs/algorithms.md, Section 2). The strict axioms are not saved. The strict axioms T* of the ranking are those of the knowledge base together with `C ⊑ D` for each default of infinite rank, so they are rebuilt on reading.
+
+Example:
+
+```
+Prefix(dip:=<http://cair.org.za/>)
+
+Ontology(
+Annotation(dip:fingerprint "sha256:3f9a…")
+Annotation(dip:rankingFormat "1")
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) Annotation(dip:rank "0"^^xsd:integer) <http://example.org/birds#Bird> <http://example.org/birds#Flies>)
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) Annotation(dip:rank "1"^^xsd:integer) <http://example.org/birds#Penguin> ObjectComplementOf(<http://example.org/birds#Flies>))
+)
+```
+
+## Fingerprint
+
+The fingerprint is `sha256:` followed by the SHA-256 hash, in lowercase hexadecimal, of a text made as follows:
+
+1. For each strict axiom X of the knowledge base, without its annotations, the line `strict X`.
+2. For each default `C ⊑~ D`, the line `default SubClassOf(C D)`.
+3. Each axiom is written with OWLAPI's `SimpleRenderer`, which uses full IRIs.
+4. The lines are sorted and joined with a line break (`\n`), with no line break at the end, and encoded in UTF-8.
+
+So the fingerprint does not depend on the order of the axioms, on annotations, on declarations or on the assertions, none of which change the ranking. A strict axiom and a default with the same classes give different lines.
+
+## Reading
+
+`SavedRanking.load` and `SavedRanking.fromOntology` read a saved ranking for a given knowledge base:
+
+- If the fingerprint differs from that of the knowledge base, they throw `RankingMismatchException`. The knowledge base has changed since the ranking was saved, so it must be ranked again. A saved ranking is never used for a different knowledge base.
+- If the ontology is not a saved ranking in this format, they throw `IllegalArgumentException`. This happens when an annotation is missing or appears twice, when a rank is not a non-negative integer or `infinite`, when an axiom is not a `SubClassOf` axiom, when a default appears twice, when the defaults differ from those of the knowledge base, or when a rank between 0 and the highest rank has no defaults.
+
+The ranking read back equals the one that was saved, with the defaults of each rank in the order of the knowledge base.
+
+The fingerprint covers the knowledge base, not the ranks. A rank changed by hand is noticed only if it leaves a rank between 0 and the highest rank with no defaults. Do not edit a saved ranking; rank the knowledge base again instead.
+
+A new version of the format, if one is ever needed, gets a new number in `rankingFormat`. A reader rejects any version it does not know.

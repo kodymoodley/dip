@@ -72,4 +72,33 @@ class RankingTest {
     assertThat(new Ranking(given, List.of(), List.of()).strictAxioms())
         .containsExactly(sub(cls("C"), cls("A")), sub(cls("A"), cls("B")));
   }
+
+  @Test
+  void aRankingMatchesTheKnowledgeBaseItWasComputedFor() {
+    var kb = new KnowledgeBase(Set.of(sub(cls("A"), cls("B"))), List.of(AB, BC, CD), Set.of());
+    var ranking =
+        new Ranking(
+            Set.of(sub(cls("A"), cls("B")), CD.asSubClassOf()),
+            List.of(List.of(AB, BC)),
+            List.of(CD));
+    assertThat(ranking.matches(kb)).isTrue();
+  }
+
+  @Test
+  void aRankingWithOtherDefaultsDoesNotMatch() {
+    var kb = new KnowledgeBase(Set.of(), List.of(AB, BC), Set.of());
+    assertThat(new Ranking(Set.of(), List.of(List.of(AB)), List.of()).matches(kb)).isFalse();
+  }
+
+  @Test
+  void aRankingWithOtherStrictAxiomsDoesNotMatch() {
+    var kb = new KnowledgeBase(Set.of(sub(cls("A"), cls("B"))), List.of(BC), Set.of());
+    assertThat(new Ranking(Set.of(), List.of(List.of(BC)), List.of()).matches(kb)).isFalse();
+  }
+
+  @Test
+  void aRankingWithoutTheStrictFormOfAnInfiniteDefaultDoesNotMatch() {
+    var kb = new KnowledgeBase(Set.of(), List.of(AB), Set.of());
+    assertThat(new Ranking(Set.of(), List.of(), List.of(AB)).matches(kb)).isFalse();
+  }
 }

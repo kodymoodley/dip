@@ -51,7 +51,13 @@ final class RankedKnowledgeBase implements AutoCloseable {
         List<List<Default>> sequence = exceptionalitySequence(checker, remaining);
         List<Default> totallyExceptional = sequence.getLast();
         if (totallyExceptional.isEmpty()) {
-          var ranking = new Ranking(strictAxioms, ranksOf(sequence), infiniteRank);
+          // The defaults of infinite rank are found pass by pass. Putting them in the order of
+          // the knowledge base makes the ranking the same as one read back by SavedRanking.
+          var ranking =
+              new Ranking(
+                  strictAxioms,
+                  ranksOf(sequence),
+                  Ordered.intersection(knowledgeBase.defaults(), infiniteRank));
           var ranked =
               new RankedKnowledgeBase(
                   ranking, checker, isConsistent(checker, knowledgeBase.assertions()));
@@ -67,6 +73,36 @@ final class RankedKnowledgeBase implements AutoCloseable {
         checker = next;
         remaining = Ordered.without(remaining, totallyExceptional);
       }
+    } finally {
+      if (!handedOver) {
+        checker.close();
+      }
+    }
+  }
+
+  /// A ranked knowledge base with a ranking computed before, for example a saved one, so that
+  /// the knowledge base is not ranked again. Only checks whether it is consistent (Section 5).
+  ///
+  /// @throws NullPointerException if an argument is null
+  /// @throws IllegalArgumentException if the ranking does not have the defaults and strict
+  ///     axioms of the knowledge base
+  /// @throws ReasonerFailureException if the reasoner fails
+  static RankedKnowledgeBase of(
+      KnowledgeBase knowledgeBase, Ranking ranking, CheckedReasonerFactory factory) {
+    Objects.requireNonNull(knowledgeBase, "knowledgeBase");
+    Objects.requireNonNull(ranking, "ranking");
+    Objects.requireNonNull(factory, "factory");
+    if (!ranking.matches(knowledgeBase)) {
+      throw new IllegalArgumentException("The ranking is not a ranking of this knowledge base");
+    }
+    EntailmentChecker checker = EntailmentChecker.of(factory, ranking.strictAxioms());
+    boolean handedOver = false;
+    try {
+      var ranked =
+          new RankedKnowledgeBase(
+              ranking, checker, isConsistent(checker, knowledgeBase.assertions()));
+      handedOver = true;
+      return ranked;
     } finally {
       if (!handedOver) {
         checker.close();

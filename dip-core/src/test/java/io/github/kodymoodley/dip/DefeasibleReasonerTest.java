@@ -14,9 +14,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.semanticweb.HermiT.ReasonerFactory;
 import org.semanticweb.owlapi.model.OWLClass;
 import org.semanticweb.owlapi.model.OWLClassExpression;
 import org.semanticweb.owlapi.model.OWLNamedIndividual;
+import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
 import org.semanticweb.owlapi.reasoner.structural.StructuralReasonerFactory;
 
 class DefeasibleReasonerTest {
@@ -134,6 +136,50 @@ class DefeasibleReasonerTest {
     try (var reasoner = DefeasibleReasoner.of(INCONSISTENT)) {
       assertThat(reasoner.ranking().infiniteRank()).containsExactly(new Default(BIRD, FLIES));
     }
+  }
+
+  @ParameterizedTest
+  @EnumSource(Closure.class)
+  void aRankingComputedBeforeGivesTheSameAnswers(Closure closure) {
+    Ranking ranking;
+    try (var reasoner = DefeasibleReasoner.of(TWEETY_THE_PENGUIN)) {
+      ranking = reasoner.ranking();
+    }
+    try (var reasoner = DefeasibleReasoner.of(TWEETY_THE_PENGUIN, ranking)) {
+      assertThat(reasoner.ranking()).isEqualTo(ranking);
+      assertThat(reasoner.entailsDefault(closure, PENGUIN, HAS_WINGS))
+          .isEqualTo(closure != Closure.PREFERENTIAL && closure != Closure.RATIONAL);
+    }
+  }
+
+  /// The assertions take no part in the ranking, so a ranking computed before is checked
+  /// against them again.
+  @Test
+  void withARankingComputedBeforeTheAssertionsAreStillCheckedForConsistency() {
+    Ranking ranking;
+    try (var reasoner = DefeasibleReasoner.of(PENGUINS)) {
+      ranking = reasoner.ranking();
+    }
+    var tweetyIsNotABird =
+        new KnowledgeBase(
+            PENGUINS.strictAxioms(),
+            PENGUINS.defaults(),
+            Set.of(
+                Owl.DF.getOWLClassAssertionAxiom(PENGUIN, TWEETY),
+                Owl.DF.getOWLClassAssertionAxiom(Owl.not(BIRD), TWEETY)));
+    try (var reasoner = DefeasibleReasoner.of(tweetyIsNotABird, ranking, new ReasonerFactory())) {
+      assertThat(reasoner.isConsistent()).isFalse();
+    }
+  }
+
+  @Test
+  void aRankingOfAnotherKnowledgeBaseIsRejected() {
+    Ranking penguinRanking;
+    try (var reasoner = DefeasibleReasoner.of(PENGUINS)) {
+      penguinRanking = reasoner.ranking();
+    }
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> DefeasibleReasoner.of(INCONSISTENT, penguinRanking));
   }
 
   @Test
@@ -254,7 +300,12 @@ class DefeasibleReasonerTest {
   @SuppressWarnings("NullAway") // passes null on purpose
   void nullArgumentsAreRejected() {
     assertThatNullPointerException().isThrownBy(() -> DefeasibleReasoner.of(null));
-    assertThatNullPointerException().isThrownBy(() -> DefeasibleReasoner.of(PENGUINS, null));
+    assertThatNullPointerException()
+        .isThrownBy(() -> DefeasibleReasoner.of(PENGUINS, (OWLReasonerFactory) null));
+    assertThatNullPointerException()
+        .isThrownBy(() -> DefeasibleReasoner.of(PENGUINS, (Ranking) null));
+    assertThatNullPointerException()
+        .isThrownBy(() -> DefeasibleReasoner.of(null, (Ranking) null, new ReasonerFactory()));
     try (var reasoner = DefeasibleReasoner.of(PENGUINS)) {
       assertThatNullPointerException().isThrownBy(() -> reasoner.entailsDefault(null, BIRD, FLIES));
       assertThatNullPointerException()

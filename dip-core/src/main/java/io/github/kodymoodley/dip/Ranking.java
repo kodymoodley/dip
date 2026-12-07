@@ -62,6 +62,21 @@ public record Ranking(
     return result;
   }
 
+  /// Whether this could be the ranking of the knowledge base: it has the same defaults, and its
+  /// strict axioms are those of the knowledge base together with `C ⊑ D` for each default
+  /// `C ⊑~ D` of infinite rank. It does not check that each default has the rank that ranking
+  /// would give it; [SavedRanking] makes sure of that with a fingerprint.
+  boolean matches(KnowledgeBase knowledgeBase) {
+    Set<Default> defaults = new HashSet<>(fromRank(0));
+    defaults.addAll(infiniteRank);
+    Set<OWLAxiom> expectedStrict = new HashSet<>(knowledgeBase.strictAxioms());
+    for (Default d : infiniteRank) {
+      expectedStrict.add(d.asSubClassOf());
+    }
+    return defaults.equals(new HashSet<>(knowledgeBase.defaults()))
+        && strictAxioms.equals(expectedStrict);
+  }
+
   private static void requireNew(List<Default> defaults, Set<Default> seen) {
     for (Default d : defaults) {
       if (!seen.add(d)) {

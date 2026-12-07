@@ -59,6 +59,7 @@ ranks: Dⱼ := Eⱼ \ Eⱼ₊₁   for j = 0 … m−1,   n := m − 1
 - Adding C ⊑ D for each infinite-rank default and adding C ⊑ ⊥ give the same result, because together these axioms make every such C unsatisfiable. TOCL uses C ⊑ D.
 - The result is a knowledge base in **rank normal form**: T* holds all the strict knowledge, including what was hidden in D, and D* = D₀ ∪ … ∪ Dₙ has no defaults of infinite rank. K and ⟨T*, D*⟩ have the same ranked models (TOCL Lemma 12).
 - The output of ranking is T*, the ranks D₀ … Dₙ, and the set of defaults found to have infinite rank (shown to users as "totally exceptional").
+- The ranking depends only on T and D, not on A. The library can save it and read it back for the same T and D; the file format is in [ranking-format.md](ranking-format.md).
 
 Eᵢ below always means Dᵢ ∪ … ∪ Dₙ, with Eₙ₊₁ = ∅.
 
