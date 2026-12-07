@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.Set;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClassExpression;
+import org.semanticweb.owlapi.model.OWLNamedIndividual;
 
 /// A knowledge base after ranking, with a classical checker loaded with the strict axioms T* of
 /// the ranking. The closures are answered from here.
@@ -128,6 +129,24 @@ final class RankedKnowledgeBase implements AutoCloseable {
     return strictChecker.entails(withDefaultsApplied(defaults, sub), sup);
   }
 
+  /// Whether T* together with the axioms is consistent. Loads a new reasoner for each call.
+  ///
+  /// @throws ReasonerFailureException if the reasoner fails
+  boolean isConsistentWith(Collection<? extends OWLAxiom> axioms) {
+    return isConsistentWith(strictChecker, axioms);
+  }
+
+  /// Whether T* together with the assertions entails `concept(individual)`, that is, whether
+  /// adding `(¬concept)(individual)` makes them inconsistent. Loads a new reasoner for each call.
+  ///
+  /// @throws ReasonerFailureException if the reasoner fails
+  boolean entailsInstance(
+      Collection<OWLAxiom> assertions, OWLNamedIndividual individual, OWLClassExpression concept) {
+    List<OWLAxiom> withDenial = new ArrayList<>(assertions);
+    withDenial.add(Concepts.factory().getOWLClassAssertionAxiom(Concepts.not(concept), individual));
+    return !isConsistentWith(withDenial);
+  }
+
   /// Disposes of the reasoner. This instance must not be used afterwards.
   @Override
   public void close() {
@@ -175,8 +194,13 @@ final class RankedKnowledgeBase implements AutoCloseable {
     if (!strictChecker.isConsistent() || assertions.isEmpty()) {
       return strictChecker.isConsistent();
     }
-    try (var withAssertions = strictChecker.with(assertions)) {
-      return withAssertions.isConsistent();
+    return isConsistentWith(strictChecker, assertions);
+  }
+
+  private static boolean isConsistentWith(
+      EntailmentChecker strictChecker, Collection<? extends OWLAxiom> axioms) {
+    try (var withAxioms = strictChecker.with(axioms)) {
+      return withAxioms.isConsistent();
     }
   }
 }

@@ -41,6 +41,20 @@ final class ReferenceReasoner {
     LEXICOGRAPHIC
   }
 
+  /// The ABox closure with the given name, as the test cases name them: `rational`,
+  /// `basicRelevant`, `minimalRelevant` or `lexicographic`.
+  ///
+  /// @throws IllegalArgumentException if the name is not one of these
+  static AboxClosure aboxClosure(String name) {
+    return switch (name) {
+      case "rational" -> AboxClosure.RATIONAL;
+      case "basicRelevant" -> AboxClosure.BASIC_RELEVANT;
+      case "minimalRelevant" -> AboxClosure.MINIMAL_RELEVANT;
+      case "lexicographic" -> AboxClosure.LEXICOGRAPHIC;
+      default -> throw new IllegalArgumentException("Unknown ABox closure " + name);
+    };
+  }
+
   /// The result of `ComputeRanking`: the strict part with all implicit strict knowledge moved
   /// into it, the defaults of each finite rank, and the defaults found to have infinite rank.
   record Ranking(Set<OWLAxiom> strict, List<List<Default>> ranks, List<Default> infinite) {

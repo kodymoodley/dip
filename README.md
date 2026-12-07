@@ -26,8 +26,9 @@ Done so far:
 
 In progress: the library (`dip-core`). It reads a knowledge base from an ontology, ranks its
 defaults, and answers whether a default `C ⊑~ D` follows in preferential, rational, basic
-relevant, minimal relevant or lexicographic closure. The entry point is `DefeasibleReasoner`.
-Questions about individuals come next.
+relevant, minimal relevant or lexicographic closure. It also answers what typically holds for
+an individual, in every closure but preferential closure. The entry point is
+`DefeasibleReasoner`. Saving rankings comes next.
 
 ## Layout
 
@@ -59,14 +60,24 @@ OWLOntology ontology = manager.loadOntologyFromOntologyDocument(new File("birds.
 OWLDataFactory df = manager.getOWLDataFactory();
 OWLClass penguin = df.getOWLClass("http://example.org/birds#Penguin");
 OWLClass flies = df.getOWLClass("http://example.org/birds#Flies");
+OWLNamedIndividual tweety = df.getOWLNamedIndividual("http://example.org/birds#tweety");
 
 try (DefeasibleReasoner reasoner = DefeasibleReasoner.of(KnowledgeBase.from(ontology))) {
   if (reasoner.isConsistent()) {
     // Do typical penguins fly, in rational closure?
     boolean penguinsFly = reasoner.entailsDefault(Closure.RATIONAL, penguin, flies);
+    // Does Tweety presumably fly, in rational closure?
+    boolean tweetyFlies =
+        reasoner.entailsInstanceInEveryExtension(Closure.RATIONAL, tweety, flies);
   }
 }
 ```
+
+An answer about an individual comes from the extensions of the assertions: each one adds, for
+every individual in turn, the defaults that the closure gives it. When individuals are linked by
+roles, the order matters, and there can be several extensions. `entailsInstanceInEveryExtension`
+is the usual answer; `entailsInstanceInSomeExtension` and `extensions` help to explain it. See
+[docs/algorithms.md](docs/algorithms.md), Section 7.
 
 `DefeasibleReasoner.of(knowledgeBase, reasonerFactory)` uses another OWL reasoner instead of
 HermiT.

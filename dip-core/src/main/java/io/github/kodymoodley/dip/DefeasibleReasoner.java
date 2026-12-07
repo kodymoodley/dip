@@ -2,16 +2,22 @@ package io.github.kodymoodley.dip;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.EnumMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
+import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClassExpression;
+import org.semanticweb.owlapi.model.OWLNamedIndividual;
 import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
 
 /// Answers defeasible questions about a knowledge base: the ranking of its defaults, the rank of
-/// a concept, and whether a strict subsumption `C ⊑ D` or a default `C ⊑~ D` follows in each
-/// closure (docs/algorithms.md, Sections 4 to 6).
+/// a concept, whether a strict subsumption `C ⊑ D` or a default `C ⊑~ D` follows in each
+/// closure (docs/algorithms.md, Sections 4 to 6), and what follows about individuals
+/// (Section 7).
 ///
 /// Every answer is reduced to classical checks, made by an OWL reasoner. HermiT is used unless
 /// another reasoner is given. Any reasoner that is sound and complete for the ontology's
@@ -28,10 +34,17 @@ public final class DefeasibleReasoner implements AutoCloseable {
   private final CheckedReasonerFactory factory;
   private final RankedKnowledgeBase ranked;
 
+  /// The individuals named in the assertions.
+  private final Set<OWLNamedIndividual> individuals;
+
+  /// The extensions of each closure, worked out when first needed.
+  private final Map<Closure, List<Set<OWLAxiom>>> extensions = new EnumMap<>(Closure.class);
+
   private DefeasibleReasoner(KnowledgeBase knowledgeBase, CheckedReasonerFactory factory) {
     this.knowledgeBase = knowledgeBase;
     this.factory = factory;
     this.ranked = RankedKnowledgeBase.of(knowledgeBase, factory);
+    this.individuals = Set.copyOf(Extensions.individualsOf(knowledgeBase.assertions()));
   }
 
   /// A reasoner for the knowledge base that uses HermiT for classical checks.
@@ -136,10 +149,122 @@ public final class DefeasibleReasoner implements AutoCloseable {
         .allMatch(chosen -> ranked.entailsWithDefaults(chosen, sub, sup));
   }
 
+  /// Whether the strict assertion `concept(individual)` follows from the strict axioms and the
+  /// assertions, without defaults. Every closure gives this answer when no default applies.
+  ///
+  /// @param individual the individual
+  /// @param concept the concept
+  /// @return true if the individual is an instance of the concept in every model of the strict
+  ///     axioms, including those added by the ranking, and the assertions
+  /// @throws NullPointerException if an argument is null
+  /// @throws IllegalStateException if the knowledge base is inconsistent
+  /// @throws ReasonerFailureException if the OWL reasoner fails
+  public boolean entailsInstance(OWLNamedIndividual individual, OWLClassExpression concept) {
+    Objects.requireNonNull(individual, "individual");
+    Objects.requireNonNull(concept, "concept");
+    requireConsistent();
+    return ranked.entailsInstance(knowledgeBase.assertions(), individual, concept);
+  }
+
+  /// Whether the individual is presumably an instance of the concept in the given closure: whether
+  /// `concept(individual)` follows in every extension of the assertions (docs/algorithms.md,
+  /// Section 7). This is the usual answer for individuals.
+  ///
+  /// An individual not named in the assertions is answered like the concept `owl:Thing`. Each
+  /// question loads an OWL reasoner for each extension. The first question for a closure also
+  /// works out its extensions, which can take long when many individuals are linked by roles.
+  ///
+  /// @param closure the closure to use; not preferential closure
+  /// @param individual the individual
+  /// @param concept the concept
+  /// @return true if the individual is an instance of the concept in every extension
+  /// @throws NullPointerException if an argument is null
+  /// @throws IllegalArgumentException for [Closure#PREFERENTIAL], which has no procedure for
+  ///     individuals
+  /// @throws IllegalStateException if the knowledge base is inconsistent
+  /// @throws ReasonerFailureException if the OWL reasoner fails
+  public boolean entailsInstanceInEveryExtension(
+      Closure closure, OWLNamedIndividual individual, OWLClassExpression concept) {
+    Objects.requireNonNull(concept, "concept");
+    return extensionsFor(closure, individual).stream()
+        .allMatch(extension -> ranked.entailsInstance(extension, individual, concept));
+  }
+
+  /// Whether `concept(individual)` follows in at least one extension of the assertions in the
+  /// given closure (docs/algorithms.md, Section 7). Weaker than
+  /// [#entailsInstanceInEveryExtension]; useful to explain why an answer is no. Otherwise the
+  /// same as that method.
+  ///
+  /// @param closure the closure to use; not preferential closure
+  /// @param individual the individual
+  /// @param concept the concept
+  /// @return true if the individual is an instance of the concept in some extension
+  /// @throws NullPointerException if an argument is null
+  /// @throws IllegalArgumentException for [Closure#PREFERENTIAL], which has no procedure for
+  ///     individuals
+  /// @throws IllegalStateException if the knowledge base is inconsistent
+  /// @throws ReasonerFailureException if the OWL reasoner fails
+  public boolean entailsInstanceInSomeExtension(
+      Closure closure, OWLNamedIndividual individual, OWLClassExpression concept) {
+    Objects.requireNonNull(concept, "concept");
+    return extensionsFor(closure, individual).stream()
+        .anyMatch(extension -> ranked.entailsInstance(extension, individual, concept));
+  }
+
+  /// The distinct extensions of the assertions in the given closure (docs/algorithms.md,
+  /// Section 7). Each one holds the assertions of the knowledge base and, for each individual
+  /// named in them that gets defaults, the assertion that it satisfies their materialisations.
+  /// Rational closure often has one extension; individuals linked by roles can have several.
+  ///
+  /// @param closure the closure to use; not preferential closure
+  /// @return the extensions, at least one
+  /// @throws NullPointerException if `closure` is null
+  /// @throws IllegalArgumentException for [Closure#PREFERENTIAL], which has no procedure for
+  ///     individuals
+  /// @throws IllegalStateException if the knowledge base is inconsistent
+  /// @throws ReasonerFailureException if the OWL reasoner fails
+  public List<Set<OWLAxiom>> extensions(Closure closure) {
+    Objects.requireNonNull(closure, "closure");
+    requireClosureForIndividuals(closure);
+    requireConsistent();
+    List<Set<OWLAxiom>> known = extensions.get(closure);
+    if (known != null) {
+      return known;
+    }
+    List<Set<OWLAxiom>> found = Extensions.of(closure, ranked, knowledgeBase.assertions());
+    extensions.put(closure, found);
+    return found;
+  }
+
   /// Disposes of the OWL reasoner. This instance must not be used afterwards.
   @Override
   public void close() {
     ranked.close();
+  }
+
+  /// The extensions that the answers about the individual come from. For an individual named in
+  /// the assertions these are [#extensions]. Any other individual has no assertions and no links
+  /// to the named ones, so it is given its defaults after them, at the end of each extension.
+  private List<Set<OWLAxiom>> extensionsFor(Closure closure, OWLNamedIndividual individual) {
+    Objects.requireNonNull(closure, "closure");
+    Objects.requireNonNull(individual, "individual");
+    List<Set<OWLAxiom>> named = extensions(closure);
+    if (individuals.contains(individual)) {
+      return named;
+    }
+    Set<Set<OWLAxiom>> withIndividual = new LinkedHashSet<>();
+    for (Set<OWLAxiom> extension : named) {
+      withIndividual.addAll(Extensions.afterDefaultsGiven(closure, ranked, extension, individual));
+    }
+    return List.copyOf(withIndividual);
+  }
+
+  private static void requireClosureForIndividuals(Closure closure) {
+    if (closure == Closure.PREFERENTIAL) {
+      throw new IllegalArgumentException(
+          "Preferential closure has no procedure for questions about individuals "
+              + "(docs/algorithms.md, Section 10). Use one of the other closures.");
+    }
   }
 
   /// `sub ⊑~ sup` is in the preferential closure exactly when `sub` has infinite rank once the

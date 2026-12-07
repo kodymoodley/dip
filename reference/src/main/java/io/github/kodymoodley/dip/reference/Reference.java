@@ -1,11 +1,14 @@
 package io.github.kodymoodley.dip.reference;
 
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClassExpression;
+import org.semanticweb.owlapi.model.OWLNamedIndividual;
 import org.semanticweb.owlapi.model.OWLOntology;
 
 /// The reference reasoner's answers for one ontology, so that the library's tests can compare
@@ -15,6 +18,9 @@ import org.semanticweb.owlapi.model.OWLOntology;
 public final class Reference {
 
   private final ReferenceReasoner reasoner;
+
+  /// The extensions of each closure, by name, worked out when first needed.
+  private final Map<String, Set<Set<OWLAxiom>>> extensions = new HashMap<>();
 
   /// Reads the knowledge base in `ontology` as the reference reasoner does, and ranks it.
   ///
@@ -46,6 +52,37 @@ public final class Reference {
   /// @throws IllegalArgumentException if the name is not one of these
   public boolean entailsDefault(String closure, OWLClassExpression sub, OWLClassExpression sup) {
     return reasoner.entailsDefault(closure, sub, sup);
+  }
+
+  /// The number of distinct extensions of the assertions in the closure with the given name:
+  /// `rational`, `basicRelevant`, `minimalRelevant` or `lexicographic`, as in the test cases.
+  ///
+  /// @throws IllegalArgumentException if the name is not one of these
+  public int extensionCount(String closure) {
+    return extensions(closure).size();
+  }
+
+  /// Whether `concept(individual)` follows in every extension of the assertions, in the closure
+  /// with the given name.
+  ///
+  /// @throws IllegalArgumentException if the name is not one of those of [#extensionCount]
+  public boolean entailsInstanceInEveryExtension(
+      String closure, OWLNamedIndividual individual, OWLClassExpression concept) {
+    return extensions(closure).stream().allMatch(e -> reasoner.instanceIn(e, individual, concept));
+  }
+
+  /// Whether `concept(individual)` follows in some extension of the assertions, in the closure
+  /// with the given name.
+  ///
+  /// @throws IllegalArgumentException if the name is not one of those of [#extensionCount]
+  public boolean entailsInstanceInSomeExtension(
+      String closure, OWLNamedIndividual individual, OWLClassExpression concept) {
+    return extensions(closure).stream().anyMatch(e -> reasoner.instanceIn(e, individual, concept));
+  }
+
+  private Set<Set<OWLAxiom>> extensions(String closure) {
+    return extensions.computeIfAbsent(
+        closure, name -> reasoner.extensions(ReferenceReasoner.aboxClosure(name)));
   }
 
   private static Set<OWLAxiom> asAxioms(List<Default> defaults) {
