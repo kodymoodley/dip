@@ -1,0 +1,94 @@
+package io.github.kodymoodley.dip.cli;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.nio.file.Path;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class RankCommandTest {
+
+  @TempDir Path folder;
+
+  @Test
+  void theRankingIsShownRankByRank() {
+    var result = Dip.run("rank", Dip.ontology(folder, "penguins.ofn", Dip.PENGUINS).toString());
+    assertThat(result.status()).isZero();
+    assertThat(result.out())
+        .isEqualTo(
+            """
+            Consistent: yes
+            Rank 0:
+              Bird SubClassOf Flies
+              Bird SubClassOf HasWings
+            Rank 1:
+              Penguin SubClassOf not (Flies)
+            """);
+  }
+
+  @Test
+  void defaultsOfInfiniteRankAreShownLast() {
+    Path ontology =
+        Dip.ontology(
+            folder,
+            "infinite.ofn",
+            """
+            SubClassOf(Annotation(dip:defeasible "true") :A :B)
+            SubClassOf(Annotation(dip:defeasible "true") :A ObjectComplementOf(:B))
+            SubClassOf(Annotation(dip:defeasible "true") :C :D)
+            """);
+    assertThat(Dip.run("rank", ontology.toString()).out())
+        .isEqualTo(
+            """
+            Consistent: yes
+            Rank 0:
+              C SubClassOf D
+            Infinite rank:
+              A SubClassOf B
+              A SubClassOf not (B)
+            """);
+  }
+
+  @Test
+  void anOntologyWithoutDefaultsHasNone() {
+    Path ontology = Dip.ontology(folder, "strict.ofn", "SubClassOf(:Penguin :Bird)\n");
+    assertThat(Dip.run("rank", ontology.toString()).out())
+        .isEqualTo("Consistent: yes\nNo defaults.\n");
+  }
+
+  @Test
+  void anInconsistentOntologyIsReportedAsAnAnswer() {
+    Path ontology =
+        Dip.ontology(
+            folder,
+            "inconsistent.ofn",
+            """
+            SubClassOf(:Penguin :Bird)
+            ClassAssertion(:Penguin :tweety)
+            ClassAssertion(ObjectComplementOf(:Bird) :tweety)
+            """);
+    var result = Dip.run("rank", ontology.toString());
+    assertThat(result.status()).isZero();
+    assertThat(result.out()).startsWith("Consistent: no\n");
+  }
+
+  @Test
+  void aDefeasibleAxiomOfAnUnsupportedTypeIsReported() {
+    Path ontology =
+        Dip.ontology(
+            folder,
+            "domain.ofn",
+            "ObjectPropertyDomain(Annotation(dip:defeasible \"true\") :eats :Animal)\n");
+    var result = Dip.run("rank", ontology.toString());
+    assertThat(result.status()).isEqualTo(1);
+    assertThat(result.err())
+        .startsWith("dip: Only SubClassOf, DisjointClasses and EquivalentClasses");
+  }
+
+  @Test
+  void aMissingOntologyFileIsReported() {
+    var result = Dip.run("rank", folder.resolve("missing.ofn").toString());
+    assertThat(result.status()).isEqualTo(1);
+    assertThat(result.err()).startsWith("dip: Cannot read the ontology file ");
+  }
+}

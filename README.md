@@ -29,7 +29,8 @@ In progress: the library (`dip-core`). It reads a knowledge base from an ontolog
 defaults, and answers whether a default `C ⊑~ D` follows in preferential, rational, basic
 relevant, minimal relevant or lexicographic closure. It also answers what typically holds for
 an individual, in every closure but preferential closure, and can save a ranking to use again.
-The entry point is `DefeasibleReasoner`. The command-line tool comes next.
+The entry point is `DefeasibleReasoner`. The command-line tool (`dip-cli`) answers the same
+questions about an ontology file. Performance work comes next.
 
 ## Layout
 
@@ -106,6 +107,45 @@ try (DefeasibleReasoner reasoner = DefeasibleReasoner.of(kb, SavedRanking.load(f
 The saved ranking is a separate small ontology; your ontology is not changed. It holds a
 fingerprint of the knowledge base, and `load` refuses a ranking saved for a different one. See
 [docs/ranking-format.md](docs/ranking-format.md).
+
+## Using the command-line tool
+
+Build it with `./mvnw package`, which makes `dip-cli/target/dip.jar`, a single jar that holds
+everything the tool needs. Then:
+
+```sh
+java -jar dip-cli/target/dip.jar rank birds.owl
+java -jar dip-cli/target/dip.jar entails birds.owl "Penguin SubClassOf not Flies"
+java -jar dip-cli/target/dip.jar instance birds.owl tweety "not Flies"
+```
+
+```
+$ java -jar dip.jar entails birds.owl "Penguin SubClassOf HasWings"
+Penguin SubClassOf HasWings
+  strict            no
+  preferential      no
+  rational          no
+  basic relevant    yes
+  minimal relevant  yes
+  lexicographic     yes
+```
+
+- Questions and answers are written as Protégé writes axioms, in Manchester syntax with the
+  short names of the ontology. `entails` takes `C SubClassOf D` (do typical instances of C
+  belong to D?), `C EquivalentTo D` and `C DisjointWith D`. The keyword can be written in any
+  capitalisation.
+- Every closure is answered unless you choose some with `--closure` (`-c`), for example
+  `-c rational -c lexicographic`. The `strict` line says whether the answer follows without
+  defaults.
+- `instance` gives, for each closure, whether the answer holds in every extension of the
+  assertions, which is the usual answer, and whether it holds in at least one.
+  Preferential closure has no procedure for individuals.
+- `--ranking FILE` saves the ranking and uses it on later runs, so the ontology is not ranked
+  every time. When the ontology changes, the tool notices, ranks it again and replaces the file.
+  A file that is not a saved ranking is never overwritten.
+- The exit status is 0 when the question was answered (yes or no), 1 when it could not be
+  answered, for example because the ontology is inconsistent, and 2 when the command line is
+  wrong. `dip help COMMAND` describes each command.
 
 ## Choosing a classical reasoner
 

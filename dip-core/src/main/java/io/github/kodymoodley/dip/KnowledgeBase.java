@@ -10,7 +10,6 @@ import org.semanticweb.owlapi.model.AxiomType;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAnnotationProperty;
 import org.semanticweb.owlapi.model.OWLAxiom;
-import org.semanticweb.owlapi.model.OWLClassExpression;
 import org.semanticweb.owlapi.model.OWLDisjointClassesAxiom;
 import org.semanticweb.owlapi.model.OWLEquivalentClassesAxiom;
 import org.semanticweb.owlapi.model.OWLLogicalAxiom;
@@ -95,11 +94,9 @@ public record KnowledgeBase(
               defaults.add(new Default(s.getSubClass(), s.getSuperClass()));
           // walkAllPairwise gives every pair once; walkPairwise gives only neighbouring pairs.
           case OWLDisjointClassesAxiom d ->
-              defaults.addAll(d.walkAllPairwise(KnowledgeBase::disjointPairDefault));
+              defaults.addAll(d.walkAllPairwise(Default::forDisjointClasses));
           case OWLEquivalentClassesAxiom e ->
-              defaults.add(
-                  new Default(
-                      Concepts.or(e.getOperandsAsList()), Concepts.and(e.getOperandsAsList())));
+              defaults.add(Default.forEquivalentClasses(e.getOperandsAsList()));
           default -> unsupported.add(axiom);
         }
       } else if (isAssertion(axiom)) {
@@ -139,12 +136,6 @@ public record KnowledgeBase(
   static boolean meansTrue(String text) {
     String value = text.strip();
     return value.equalsIgnoreCase("true") || value.equals("1");
-  }
-
-  /// `Ci ⊔ Cj ⊑~ ¬(Ci ⊓ Cj)` for one pair of disjoint classes (Moodley's thesis, Lemma 23).
-  private static Default disjointPairDefault(OWLClassExpression ci, OWLClassExpression cj) {
-    List<OWLClassExpression> pair = List.of(ci, cj);
-    return new Default(Concepts.or(pair), Concepts.not(Concepts.and(pair)));
   }
 
   /// An unmodifiable copy in the same order, with every axiom's annotations removed.
