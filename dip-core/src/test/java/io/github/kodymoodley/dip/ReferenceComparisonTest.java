@@ -4,8 +4,10 @@ import io.github.kodymoodley.dip.reference.Reference;
 import java.util.List;
 import java.util.Random;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.semanticweb.owlapi.model.OWLClassExpression;
 import org.semanticweb.owlapi.model.OWLNamedIndividual;
@@ -29,8 +31,12 @@ class ReferenceComparisonTest {
     return IntStream.range(0, KNOWLEDGE_BASES);
   }
 
-  static IntStream seedsWithAssertions() {
-    return IntStream.range(0, KNOWLEDGE_BASES_WITH_ASSERTIONS);
+  /// Each seed for knowledge bases with assertions, on both ways of checking (see
+  /// [ReasonerPath]).
+  static Stream<Arguments> seedsWithAssertions() {
+    return IntStream.range(0, KNOWLEDGE_BASES_WITH_ASSERTIONS)
+        .boxed()
+        .flatMap(seed -> Stream.of(ReasonerPath.values()).map(path -> Arguments.of(seed, path)));
   }
 
   @ParameterizedTest(name = "seed {0}")
@@ -70,16 +76,17 @@ class ReferenceComparisonTest {
     softly.assertAll();
   }
 
-  @ParameterizedTest(name = "seed {0}")
+  @ParameterizedTest(name = "seed {0}, {1}")
   @MethodSource("seedsWithAssertions")
-  void theLibraryAndTheReferenceReasonerGiveTheSameAnswersAboutIndividuals(int seed) {
+  void theLibraryAndTheReferenceReasonerGiveTheSameAnswersAboutIndividuals(
+      int seed, ReasonerPath path) {
     var random = new Random(seed);
     var ontology = RandomKnowledgeBases.withAssertions(seed, random);
     var kb = KnowledgeBase.from(ontology);
     var reference = new Reference(ontology);
     List<OWLNamedIndividual> individuals = Extensions.individualsOf(kb.assertions());
     var softly = new SoftAssertions();
-    try (var reasoner = DefeasibleReasoner.of(kb)) {
+    try (var reasoner = path.reasonerFor(kb)) {
       softly
           .assertThat(reasoner.isConsistent())
           .as("consistent")

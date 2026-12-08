@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClass;
@@ -102,7 +103,7 @@ final class EntailmentChecker implements AutoCloseable {
     }
     return simple.isOWLThing()
         || callReasoner(
-            "checking whether " + concept + " is satisfiable",
+            () -> "checking whether " + concept + " is satisfiable",
             () -> reasoner.isSatisfiable(simple));
   }
 
@@ -123,6 +124,7 @@ final class EntailmentChecker implements AutoCloseable {
   /// happens here because many reasoners, HermiT among them, report loading errors only then,
   /// and [#loadAxioms] must see those errors to retry. On failure the reasoner is disposed of.
   private Loaded load(Set<OWLAxiom> toLoad, boolean split) {
+    requireNotInterrupted();
     OWLReasoner loaded = factory.createReasoner(toLoad);
     // A finally block, unlike a catch, also disposes of the reasoner after an error such as
     // StackOverflowError.
@@ -150,7 +152,11 @@ final class EntailmentChecker implements AutoCloseable {
     }
     try {
       return load(axioms, false);
-    } catch (TimeOutException | ReasonerInterruptedException stopped) {
+    } catch (ReasoningInterruptedException interrupted) {
+      throw interrupted;
+    } catch (ReasonerInterruptedException interrupted) {
+      throw new ReasoningInterruptedException("The reasoner was interrupted", interrupted);
+    } catch (TimeOutException stopped) {
       throw failure("loading the axioms", stopped);
     } catch (RuntimeException asGiven) {
       // HermiT 1.4.5.519 crashes on any class axiom that its simplifier turns into "Thing
@@ -168,11 +174,24 @@ final class EntailmentChecker implements AutoCloseable {
     }
   }
 
-  private boolean callReasoner(String task, BooleanSupplier call) {
+  /// The reasoner's answer. `task` says what it was asked, for the message if it fails; it is
+  /// only worked out then, because writing out a large concept takes time.
+  private boolean callReasoner(Supplier<String> task, BooleanSupplier call) {
+    requireNotInterrupted();
     try {
       return call.getAsBoolean();
+    } catch (ReasonerInterruptedException interrupted) {
+      throw new ReasoningInterruptedException("The reasoner was interrupted", interrupted);
     } catch (RuntimeException e) {
-      throw failure(task, e);
+      throw failure(task.get(), e);
+    }
+  }
+
+  /// Stops when the thread has been interrupted, leaving its interrupt status set, so that a
+  /// long question can be cancelled between classical checks.
+  private static void requireNotInterrupted() {
+    if (Thread.currentThread().isInterrupted()) {
+      throw new ReasoningInterruptedException("The thread asking the question was interrupted");
     }
   }
 

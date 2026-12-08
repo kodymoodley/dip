@@ -48,4 +48,16 @@ class CheckedReasonerFactoryTest {
   void nullFactoryIsRejected() {
     assertThatNullPointerException().isThrownBy(() -> CheckedReasonerFactory.check(null));
   }
+
+  @Test
+  void hermitSupportsNominals() {
+    assertThat(CheckedReasonerFactory.hermit().supportsNominals()).isTrue();
+  }
+
+  /// A reasoner without nominals is still accepted; it just does not get the nominal path.
+  @Test
+  void aReasonerThatRefusesNominalsIsAcceptedWithoutThem() {
+    assertThat(CheckedReasonerFactory.check(new HermitWithoutNominals()).supportsNominals())
+        .isFalse();
+  }
 }

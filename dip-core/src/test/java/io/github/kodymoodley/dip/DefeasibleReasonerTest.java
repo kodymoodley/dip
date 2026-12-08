@@ -4,10 +4,12 @@ import static io.github.kodymoodley.dip.Owl.cls;
 import static io.github.kodymoodley.dip.Owl.ontology;
 import static io.github.kodymoodley.dip.Owl.sub;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -15,6 +17,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.semanticweb.HermiT.ReasonerFactory;
+import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClass;
 import org.semanticweb.owlapi.model.OWLClassExpression;
 import org.semanticweb.owlapi.model.OWLNamedIndividual;
@@ -417,5 +420,42 @@ class DefeasibleReasonerTest {
           .as("%s", closure)
           .isEqualTo(closure != Closure.PREFERENTIAL);
     }
+  }
+
+  @Test
+  void anInterruptedThreadStopsTheQuestionAndStaysInterrupted() {
+    try (var reasoner = DefeasibleReasoner.of(WINGED_PENGUINS)) {
+      Thread.currentThread().interrupt();
+      try {
+        assertThatExceptionOfType(ReasoningInterruptedException.class)
+            .isThrownBy(() -> reasoner.entailsDefault(Closure.LEXICOGRAPHIC, PENGUIN, HAS_WINGS));
+        assertThat(Thread.currentThread().isInterrupted()).isTrue();
+      } finally {
+        // Clears the interrupt status, so that it does not leak into other tests.
+        assertThat(Thread.interrupted()).isTrue();
+      }
+    }
+  }
+
+  /// A question about one individual needs only that individual's cluster, and with no links
+  /// between individuals rational closure finds the only extension at once
+  /// (docs/algorithms.md, Section 7). Without these, the question loaded about 1,500 reasoners.
+  @Test
+  void aQuestionAboutOneOfManyUnlinkedIndividualsLoadsFewReasoners() {
+    List<OWLAxiom> assertions = new ArrayList<>();
+    for (int i = 0; i < 8; i++) {
+      assertions.add(
+          Owl.DF.getOWLClassAssertionAxiom(i % 2 == 0 ? PENGUIN : BIRD, Owl.individual("i" + i)));
+    }
+    var kb =
+        KnowledgeBase.of(WINGED_PENGUINS.strictAxioms(), WINGED_PENGUINS.defaults(), assertions);
+    var recording = new RecordingHermitFactory();
+    try (var reasoner = DefeasibleReasoner.of(kb, recording)) {
+      assertThat(
+              reasoner.entailsInstanceInEveryExtension(
+                  Closure.RATIONAL, Owl.individual("i0"), Owl.not(FLIES)))
+          .isTrue();
+    }
+    assertThat(recording.created).isLessThanOrEqualTo(15);
   }
 }

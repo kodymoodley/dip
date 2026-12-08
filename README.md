@@ -168,8 +168,9 @@ asks. HermiT is the default and is recommended for OWL 2 DL.
 The checks use negation and disjunction even when your ontology does not, so the reasoner must
 be complete for at least ALC plus whatever your ontology uses. An EL-only reasoner such as ELK
 is not enough. DIP asks each reasoner a few basic questions before using it and refuses one that
-answers wrongly, but passing them does not prove completeness. See
-[docs/algorithms.md](docs/algorithms.md), Section 9.
+answers wrongly, but passing them does not prove completeness. A reasoner that also handles
+nominals (`ObjectOneOf`), as HermiT does, answers questions about individuals much faster. See
+[docs/algorithms.md](docs/algorithms.md), Sections 8 and 9.
 
 ## Building
 

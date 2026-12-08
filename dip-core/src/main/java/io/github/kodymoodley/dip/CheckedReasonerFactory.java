@@ -38,9 +38,11 @@ final class CheckedReasonerFactory {
   private static final String CHECK_PREFIX = "urn:io.github.kodymoodley.dip:check#";
 
   private final OWLReasonerFactory factory;
+  private final boolean supportsNominals;
 
-  private CheckedReasonerFactory(OWLReasonerFactory factory) {
+  private CheckedReasonerFactory(OWLReasonerFactory factory, boolean supportsNominals) {
     this.factory = factory;
+    this.supportsNominals = supportsNominals;
   }
 
   /// Checks that reasoners made by `factory` give the right answers to a few basic questions,
@@ -56,9 +58,16 @@ final class CheckedReasonerFactory {
   /// @throws IllegalArgumentException if a reasoner made by `factory` gives a wrong answer or
   ///     fails while answering
   static CheckedReasonerFactory check(OWLReasonerFactory factory) {
-    var checked = new CheckedReasonerFactory(Objects.requireNonNull(factory, "factory"));
+    var checked = new CheckedReasonerFactory(Objects.requireNonNull(factory, "factory"), false);
     checked.askBasicQuestions();
-    return checked;
+    return new CheckedReasonerFactory(factory, checked.answersNominalQuestions());
+  }
+
+  /// Whether the reasoner answered two questions about a nominal `{x}` correctly. Such a reasoner
+  /// can answer a check about one individual on a reasoner already loaded with the assertions
+  /// (docs/algorithms.md, Section 8); others still work, but load a reasoner for each check.
+  boolean supportsNominals() {
+    return supportsNominals;
   }
 
   /// HermiT, checked once and shared. HermiT's factory keeps no state, so one checked instance
@@ -134,6 +143,30 @@ final class CheckedReasonerFactory {
             requireRightAnswer(
                 !answer(reasoner, OWLReasoner::isConsistent),
                 "said (A ⊓ ∀r.¬C)(x) is consistent, " + given));
+  }
+
+  /// Asks, given `A(x)`, whether `{x} ⊓ ¬A` is satisfiable, which it is not, and whether
+  /// `{x} ⊓ B` is, which it is. A reasoner that gets either wrong, or fails on them, is still
+  /// used, without nominals. Failing here is an answer, not an error, so every runtime failure of
+  /// the reasoner counts as "no".
+  private boolean answersNominalQuestions() {
+    OWLDataFactory df = Concepts.factory();
+    OWLClass a = df.getOWLClass(IRI.create(CHECK_PREFIX + "A"));
+    OWLClass b = df.getOWLClass(IRI.create(CHECK_PREFIX + "B"));
+    var x = df.getOWLNamedIndividual(IRI.create(CHECK_PREFIX + "x"));
+    OWLClassExpression justX = df.getOWLObjectOneOf(x);
+    OWLReasoner reasoner = null;
+    try {
+      reasoner = createReasoner(Set.of(df.getOWLClassAssertionAxiom(a, x)));
+      return !reasoner.isSatisfiable(Concepts.and(List.of(justX, Concepts.not(a))))
+          && reasoner.isSatisfiable(Concepts.and(List.of(justX, b)));
+    } catch (RuntimeException e) {
+      return false;
+    } finally {
+      if (reasoner != null) {
+        reasoner.dispose();
+      }
+    }
   }
 
   /// Makes a reasoner for the axioms, asks it the questions, and disposes of it.

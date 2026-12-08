@@ -3,12 +3,14 @@ package io.github.kodymoodley.dip;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
+import org.jspecify.annotations.Nullable;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClassExpression;
 import org.semanticweb.owlapi.model.OWLNamedIndividual;
@@ -27,6 +29,10 @@ import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
 /// given, for example one saved with [SavedRanking]. An inconsistent knowledge base would
 /// make every question hold, so questions about one throw instead; call [#isConsistent] first.
 ///
+/// A question can take long, for example in lexicographic closure or about many individuals.
+/// To stop it, interrupt the thread that asks: the question then throws
+/// [ReasoningInterruptedException] at its next classical check.
+///
 /// Each instance holds an OWL reasoner, so close it when it is no longer needed. After that,
 /// every question throws `IllegalStateException`. Not thread-safe, because OWL reasoners in
 /// general are not. Confine each instance to one thread.
@@ -36,47 +42,37 @@ public final class DefeasibleReasoner implements AutoCloseable {
   private final CheckedReasonerFactory factory;
   private final RankedKnowledgeBase ranked;
 
-  /// The individuals named in the assertions.
-  private final Set<OWLNamedIndividual> individuals;
-
-  /// The extensions of each closure, worked out when first needed.
+  /// The extensions of the whole ABox in each closure, worked out when first needed.
   private final Map<Closure, List<Set<OWLAxiom>>> extensions = new EnumMap<>(Closure.class);
+
+  /// The extensions of each cluster in each closure, worked out when first needed.
+  private final Map<Closure, Map<Set<OWLAxiom>, List<Set<OWLAxiom>>>> clusterExtensions =
+      new EnumMap<>(Closure.class);
+
+  private @Nullable ClusterSplit split;
 
   private boolean closed;
 
   /// Only stores its arguments, so it cannot fail after the OWL reasoner of `ranked` exists.
   private DefeasibleReasoner(
-      KnowledgeBase knowledgeBase,
-      CheckedReasonerFactory factory,
-      Set<OWLNamedIndividual> individuals,
-      RankedKnowledgeBase ranked) {
+      KnowledgeBase knowledgeBase, CheckedReasonerFactory factory, RankedKnowledgeBase ranked) {
     this.knowledgeBase = knowledgeBase;
     this.factory = factory;
-    this.individuals = individuals;
     this.ranked = ranked;
   }
 
   /// A reasoner that computes the ranking of the knowledge base now.
   private static DefeasibleReasoner getReasonerForComputingRanking(
       KnowledgeBase knowledgeBase, CheckedReasonerFactory factory) {
-    Set<OWLNamedIndividual> individuals = individualsOf(knowledgeBase);
     return new DefeasibleReasoner(
-        knowledgeBase, factory, individuals, RankedKnowledgeBase.of(knowledgeBase, factory));
+        knowledgeBase, factory, RankedKnowledgeBase.of(knowledgeBase, factory));
   }
 
   /// A reasoner that uses a ranking computed before.
   private static DefeasibleReasoner withRanking(
       KnowledgeBase knowledgeBase, Ranking ranking, CheckedReasonerFactory factory) {
-    Set<OWLNamedIndividual> individuals = individualsOf(knowledgeBase);
     return new DefeasibleReasoner(
-        knowledgeBase,
-        factory,
-        individuals,
-        RankedKnowledgeBase.of(knowledgeBase, ranking, factory));
-  }
-
-  private static Set<OWLNamedIndividual> individualsOf(KnowledgeBase knowledgeBase) {
-    return Set.copyOf(Extensions.individualsOf(knowledgeBase.assertions()));
+        knowledgeBase, factory, RankedKnowledgeBase.of(knowledgeBase, ranking, factory));
   }
 
   /// A reasoner for the knowledge base that uses HermiT for classical checks.
@@ -253,10 +249,11 @@ public final class DefeasibleReasoner implements AutoCloseable {
   /// An individual not named in the assertions gets its defaults after the named ones. When the
   /// strict axioms have no nominals, it is answered like the concept `owl:Thing`.
   ///
-  /// Each question loads an OWL reasoner for each extension. The first question for a closure
-  /// also works out its extensions. That work grows quickly with the number of individuals named
-  /// in the assertions, whether or not they are linked by roles: about twice as long for each
-  /// individual more.
+  /// The answer comes from the extensions of the individual's cluster: the individuals linked to
+  /// it by assertions (docs/algorithms.md, Section 7). The first question for a cluster and a
+  /// closure works out its extensions. In rational and lexicographic closure there is often
+  /// just one, found quickly. Otherwise every order of the cluster's individuals must be tried,
+  /// and the work about doubles with each individual more in the cluster.
   ///
   /// @param closure the closure to use; not preferential closure
   /// @param individual the individual
@@ -315,7 +312,21 @@ public final class DefeasibleReasoner implements AutoCloseable {
     if (known != null) {
       return known;
     }
-    List<Set<OWLAxiom>> found = Extensions.of(closure, ranked, knowledgeBase.assertions());
+    // Every combination of one extension of each cluster. Clusters share no individuals, so
+    // the combinations are distinct.
+    List<Set<OWLAxiom>> combined = List.of(Set.of());
+    for (Set<OWLAxiom> cluster : split().clusters()) {
+      List<Set<OWLAxiom>> next = new ArrayList<>();
+      for (Set<OWLAxiom> before : combined) {
+        for (Set<OWLAxiom> part : clusterExtensions(closure, cluster)) {
+          Set<OWLAxiom> union = new LinkedHashSet<>(before);
+          union.addAll(part);
+          next.add(Ordered.copyOf(union));
+        }
+      }
+      combined = next;
+    }
+    List<Set<OWLAxiom>> found = List.copyOf(combined);
     extensions.put(closure, found);
     return found;
   }
@@ -330,24 +341,71 @@ public final class DefeasibleReasoner implements AutoCloseable {
     }
   }
 
-  /// The extensions that the answers about the individual come from. For an individual named in
-  /// the assertions these are [#extensions]. Any other individual has no assertions, so it is
-  /// given its defaults after the named ones, at the end of each extension. When T* has no
-  /// nominals, nothing links it to the named individuals, and the answers are those for the
-  /// concept `owl:Thing` (docs/algorithms.md, Section 7).
+  /// The extensions that the answers about the individual come from: those of its cluster
+  /// (docs/algorithms.md, Section 7, "Clusters"). An individual not named in the assertions has
+  /// no assertions, so it is given its defaults after the named ones. When nothing but the
+  /// assertions links individuals, that is a cluster of its own, and the answers are those for
+  /// the concept `owl:Thing`; otherwise it comes at the end of each extension.
   private List<Set<OWLAxiom>> extensionsFor(Closure closure, OWLNamedIndividual individual) {
     Objects.requireNonNull(closure, "closure");
     Objects.requireNonNull(individual, "individual");
-    List<Set<OWLAxiom>> named = extensions(closure);
-    if (individuals.contains(individual)) {
-      return named;
+    requireClosureForIndividuals(closure);
+    requireConsistent();
+    Set<OWLAxiom> cluster = split().clusterOf().get(individual);
+    if (cluster != null) {
+      return clusterExtensions(closure, cluster);
+    }
+    if (split().independent()) {
+      return Extensions.afterDefaultsGiven(closure, ranked, Set.of(), individual);
     }
     Set<Set<OWLAxiom>> withIndividual = new LinkedHashSet<>();
-    for (Set<OWLAxiom> extension : named) {
+    for (Set<OWLAxiom> extension : extensions(closure)) {
       withIndividual.addAll(Extensions.afterDefaultsGiven(closure, ranked, extension, individual));
     }
     return List.copyOf(withIndividual);
   }
+
+  /// The extensions of one cluster in the closure, worked out when first needed.
+  private List<Set<OWLAxiom>> clusterExtensions(Closure closure, Set<OWLAxiom> cluster) {
+    Map<Set<OWLAxiom>, List<Set<OWLAxiom>>> byCluster =
+        clusterExtensions.computeIfAbsent(closure, _ -> new HashMap<>());
+    List<Set<OWLAxiom>> known = byCluster.get(cluster);
+    if (known != null) {
+      return known;
+    }
+    List<Set<OWLAxiom>> found = Extensions.of(closure, ranked, cluster);
+    byCluster.put(cluster, found);
+    return found;
+  }
+
+  /// How the assertions split into clusters, worked out when first needed.
+  private ClusterSplit split() {
+    ClusterSplit known = split;
+    if (known != null) {
+      return known;
+    }
+    Set<OWLAxiom> assertions = knowledgeBase.assertions();
+    boolean independent = Clusters.independent(ranked.ranking(), assertions);
+    List<Set<OWLAxiom>> clusters =
+        independent || assertions.isEmpty() ? Clusters.of(assertions) : List.of(assertions);
+    Map<OWLNamedIndividual, Set<OWLAxiom>> clusterOf = new HashMap<>();
+    for (Set<OWLAxiom> cluster : clusters) {
+      for (OWLNamedIndividual individual : Extensions.individualsOf(cluster)) {
+        clusterOf.put(individual, cluster);
+      }
+    }
+    ClusterSplit found = new ClusterSplit(independent, clusters, Map.copyOf(clusterOf));
+    split = found;
+    return found;
+  }
+
+  /// The clusters of the assertions, the cluster of each individual named in them, and whether
+  /// nothing but the assertions links individuals. When something else can, all assertions form
+  /// one cluster.
+  private record ClusterSplit(
+      boolean independent,
+      List<Set<OWLAxiom>> clusters,
+      Map<OWLNamedIndividual, Set<OWLAxiom>> clusterOf) {}
 
   private static void requireClosureForIndividuals(Closure closure) {
     if (!closure.appliesToIndividuals()) {

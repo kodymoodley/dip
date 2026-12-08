@@ -3,6 +3,7 @@ package io.github.kodymoodley.dip;
 import static io.github.kodymoodley.dip.Owl.defaultNamed;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Nested;
@@ -122,5 +123,26 @@ class DefaultSelectionTest {
       assertThat(DefaultSelection.minimalRelevant(ranking, ConflictSets.of()))
           .containsExactly(A, B, C, D, E);
     }
+  }
+
+  /// The defaults of rank i + 1 and higher are a subset of those of rank i and higher, so the
+  /// first rank that fits can be found by binary search.
+  @Test
+  void theFirstFittingRankIsFoundWithFewQuestions() {
+    List<List<Default>> ranks = new ArrayList<>();
+    for (int i = 0; i < 8; i++) {
+      ranks.add(List.of(defaultNamed("d" + i)));
+    }
+    var ranking = new Ranking(Set.of(), ranks, List.of());
+    List<Integer> asked = new ArrayList<>();
+    int first =
+        DefaultSelection.firstFittingRank(
+            ranking,
+            defaults -> {
+              asked.add(defaults.size());
+              return defaults.size() <= 3;
+            });
+    assertThat(first).isEqualTo(5);
+    assertThat(asked).hasSizeLessThanOrEqualTo(4);
   }
 }
