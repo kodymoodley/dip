@@ -48,13 +48,22 @@ final class DefaultSelection {
 
   /// The least i from 0 to n + 1 such that the defaults of rank i and higher fit. The defaults
   /// of rank n + 1 and higher form the empty set, which fits.
+  ///
+  /// Found by binary search (docs/algorithms.md, Section 8): the defaults of rank i + 1 and
+  /// higher are a subset of those of rank i and higher, so once they fit, every later set
+  /// fits too.
   static int firstFittingRank(Ranking ranking, Predicate<Collection<Default>> fits) {
-    for (int i = 0; i <= ranking.highestRank(); i++) {
-      if (fits.test(ranking.fromRank(i))) {
-        return i;
+    int low = 0;
+    int high = ranking.highestRank() + 1;
+    while (low < high) {
+      int middle = (low + high) >>> 1;
+      if (fits.test(ranking.fromRank(middle))) {
+        high = middle;
+      } else {
+        low = middle + 1;
       }
     }
-    return ranking.highestRank() + 1;
+    return low;
   }
 
   /// Rational closure: the defaults of rank i and higher, for the least i at which they fit

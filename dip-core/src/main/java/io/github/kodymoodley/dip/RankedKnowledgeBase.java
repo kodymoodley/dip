@@ -6,6 +6,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClassExpression;
 import org.semanticweb.owlapi.model.OWLNamedIndividual;
@@ -13,19 +14,44 @@ import org.semanticweb.owlapi.model.OWLNamedIndividual;
 /// A knowledge base after ranking, with a classical checker loaded with the strict axioms T* of
 /// the ranking. The closures are answered from here.
 ///
+/// Classical answers that are expensive to get again are remembered, up to a fixed number each
+/// (docs/algorithms.md, Section 8).
+///
 /// Holds a reasoner, so close it when it is no longer needed. Not thread-safe, because the
 /// reasoner is not. Confine each instance to one thread.
 final class RankedKnowledgeBase implements AutoCloseable {
+
+  /// How many answers each cache holds. Questions about individuals ask the same classical
+  /// questions many times, for different closures and orders of the individuals.
+  private static final int CACHE_SIZE = 10_000;
 
   private final Ranking ranking;
   private final EntailmentChecker strictChecker;
   private final boolean consistent;
 
+  /// Whether a set of defaults fits a concept.
+  private record FitsQuestion(Set<Default> defaults, OWLClassExpression concept) {}
+
+  private final AnswerCache<FitsQuestion, Boolean> fitsAnswers = new AnswerCache<>(CACHE_SIZE);
+  private final AnswerCache<Set<OWLAxiom>, Boolean> consistencyAnswers =
+      new AnswerCache<>(CACHE_SIZE);
+
+  /// Whether the reasoner answers questions about nominals (see [#isConsistentWith(Set,
+  /// OWLNamedIndividual, OWLClassExpression)]).
+  private final boolean nominals;
+
+  /// A reasoner for T* and [#aboxAssertions], kept open while consecutive checks are about the
+  /// same assertions, as they are while the extensions are worked out. Null when there is none.
+  private @Nullable EntailmentChecker aboxChecker;
+
+  private Set<OWLAxiom> aboxAssertions = Set.of();
+
   private RankedKnowledgeBase(
-      Ranking ranking, EntailmentChecker strictChecker, boolean consistent) {
+      Ranking ranking, EntailmentChecker strictChecker, boolean consistent, boolean nominals) {
     this.ranking = ranking;
     this.strictChecker = strictChecker;
     this.consistent = consistent;
+    this.nominals = nominals;
   }
 
   /// Ranks the knowledge base with `ComputeRanking` (docs/algorithms.md, Section 4) and checks
@@ -60,7 +86,10 @@ final class RankedKnowledgeBase implements AutoCloseable {
                   Ordered.intersection(knowledgeBase.defaults(), infiniteRank));
           var ranked =
               new RankedKnowledgeBase(
-                  ranking, checker, knowledgeBaseIsConsistent(checker, knowledgeBase.assertions()));
+                  ranking,
+                  checker,
+                  knowledgeBaseIsConsistent(checker, knowledgeBase.assertions()),
+                  factory.supportsNominals());
           handedOver = true;
           return ranked;
         }
@@ -102,7 +131,10 @@ final class RankedKnowledgeBase implements AutoCloseable {
     try {
       var ranked =
           new RankedKnowledgeBase(
-              ranking, checker, knowledgeBaseIsConsistent(checker, knowledgeBase.assertions()));
+              ranking,
+              checker,
+              knowledgeBaseIsConsistent(checker, knowledgeBase.assertions()),
+              factory.supportsNominals());
       handedOver = true;
       return ranked;
     } finally {
@@ -128,7 +160,9 @@ final class RankedKnowledgeBase implements AutoCloseable {
   ///
   /// @throws ReasonerFailureException if the reasoner fails
   boolean fits(Collection<Default> defaults, OWLClassExpression concept) {
-    return fits(strictChecker, defaults, concept);
+    return fitsAnswers.answer(
+        new FitsQuestion(Set.copyOf(defaults), concept),
+        q -> fits(strictChecker, q.defaults(), q.concept()));
   }
 
   /// The rank of a concept: the least i from 0 to n + 1 such that the defaults of rank i and
@@ -167,30 +201,78 @@ final class RankedKnowledgeBase implements AutoCloseable {
     return strictChecker.entails(withDefaultsApplied(defaults, sub), sup);
   }
 
-  /// Whether T* together with the axioms is consistent. Loads a new reasoner for each call.
+  /// Whether T* together with the axioms is consistent. Loads a new reasoner, unless the same
+  /// question was asked before.
   ///
   /// @throws ReasonerFailureException if the reasoner fails
   boolean isConsistentWith(Collection<? extends OWLAxiom> axioms) {
-    return isConsistentWith(strictChecker, axioms);
+    return consistencyAnswers.answer(Set.copyOf(axioms), a -> isConsistentWith(strictChecker, a));
+  }
+
+  /// Whether T*, the assertions and `concept(individual)` are consistent together. Unless the
+  /// same question was asked before, a reasoner that supports nominals answers it as whether
+  /// `{individual} ⊓ concept` is satisfiable with respect to T* and the assertions, on a reasoner
+  /// kept for those assertions (docs/algorithms.md, Section 8). Other reasoners load T*, the
+  /// assertions and the new assertion each time.
+  ///
+  /// @throws ReasonerFailureException if the reasoner fails
+  boolean isConsistentWith(
+      Set<OWLAxiom> assertions, OWLNamedIndividual individual, OWLClassExpression concept) {
+    OWLClassExpression simple = Concepts.simplified(concept);
+    Set<OWLAxiom> all = new LinkedHashSet<>(assertions);
+    all.add(Concepts.factory().getOWLClassAssertionAxiom(simple, individual));
+    if (!nominals) {
+      return isConsistentWith(all);
+    }
+    return consistencyAnswers.answer(
+        Set.copyOf(all),
+        _ ->
+            checkerFor(assertions)
+                .isSatisfiable(
+                    Concepts.and(
+                        List.of(Concepts.factory().getOWLObjectOneOf(individual), simple))));
   }
 
   /// Whether T* together with the assertions entails `concept(individual)`, that is, whether
-  /// adding `(¬concept)(individual)` makes them inconsistent. Loads a new reasoner for each call.
+  /// adding `(¬concept)(individual)` makes them inconsistent.
   ///
   /// @throws ReasonerFailureException if the reasoner fails
   boolean entailsInstance(
-      Collection<OWLAxiom> assertions, OWLNamedIndividual individual, OWLClassExpression concept) {
-    List<OWLAxiom> withDenial = new ArrayList<>(assertions);
-    withDenial.add(
-        Concepts.factory()
-            .getOWLClassAssertionAxiom(Concepts.simplified(Concepts.not(concept)), individual));
-    return !isConsistentWith(withDenial);
+      Set<OWLAxiom> assertions, OWLNamedIndividual individual, OWLClassExpression concept) {
+    return !isConsistentWith(assertions, individual, Concepts.not(concept));
   }
 
-  /// Disposes of the reasoner. This instance must not be used afterwards.
+  /// Disposes of the reasoners. This instance must not be used afterwards.
   @Override
   public void close() {
-    strictChecker.close();
+    try {
+      closeAboxChecker();
+    } finally {
+      strictChecker.close();
+    }
+  }
+
+  /// The reasoner for T* and the assertions: the one kept from the last call if it holds the
+  /// same assertions, otherwise a new one, which replaces it.
+  private EntailmentChecker checkerFor(Set<OWLAxiom> assertions) {
+    EntailmentChecker current = aboxChecker;
+    if (current != null && aboxAssertions.equals(assertions)) {
+      return current;
+    }
+    closeAboxChecker();
+    EntailmentChecker loaded = strictChecker.with(assertions);
+    aboxChecker = loaded;
+    aboxAssertions = Set.copyOf(assertions);
+    return loaded;
+  }
+
+  private void closeAboxChecker() {
+    EntailmentChecker current = aboxChecker;
+    aboxChecker = null;
+    aboxAssertions = Set.of();
+    if (current != null) {
+      current.close();
+    }
   }
 
   private static boolean fits(

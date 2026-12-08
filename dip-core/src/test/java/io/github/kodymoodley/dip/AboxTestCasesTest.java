@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.stream.Stream;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLClassExpression;
@@ -25,20 +26,26 @@ class AboxTestCasesTest {
   private static final OWLNamedIndividual X =
       Owl.DF.getOWLNamedIndividual(IRI.create("urn:dip:test:x"));
 
-  static Stream<TestCase> consistentCasesWithAssertions() {
-    return consistentCases().filter(c -> c.expected().has("abox"));
+  /// Each consistent case with assertions, on both ways of checking (see [ReasonerPath]).
+  static Stream<Arguments> consistentCasesWithAssertions() {
+    return onBothPaths(consistentCases().filter(c -> c.expected().has("abox")));
   }
 
-  static Stream<TestCase> consistentCasesWithQueries() {
-    return consistentCases().filter(c -> c.expected().has("entailments"));
+  /// Each consistent case with queries, on both ways of checking.
+  static Stream<Arguments> consistentCasesWithQueries() {
+    return onBothPaths(consistentCases().filter(c -> c.expected().has("entailments")));
   }
 
-  @ParameterizedTest(name = "{0}")
+  private static Stream<Arguments> onBothPaths(Stream<TestCase> cases) {
+    return cases.flatMap(c -> Stream.of(ReasonerPath.values()).map(path -> Arguments.of(c, path)));
+  }
+
+  @ParameterizedTest(name = "{0}, {1}")
   @MethodSource("consistentCasesWithAssertions")
-  void eachClosureHasTheExpectedNumberOfExtensions(TestCase testCase) {
+  void eachClosureHasTheExpectedNumberOfExtensions(TestCase testCase, ReasonerPath path) {
     JsonNode expected = testCase.expected().get("abox").get("extensions");
     var softly = new SoftAssertions();
-    try (var reasoner = DefeasibleReasoner.of(KnowledgeBase.from(testCase.ontology()))) {
+    try (var reasoner = path.reasonerFor(KnowledgeBase.from(testCase.ontology()))) {
       for (Closure closure : TestCases.CLOSURES_FOR_INDIVIDUALS) {
         softly
             .assertThat(reasoner.extensions(closure))
@@ -49,11 +56,11 @@ class AboxTestCasesTest {
     softly.assertAll();
   }
 
-  @ParameterizedTest(name = "{0}")
+  @ParameterizedTest(name = "{0}, {1}")
   @MethodSource("consistentCasesWithAssertions")
-  void everyInstanceHasTheExpectedAnswersInEveryClosure(TestCase testCase) {
+  void everyInstanceHasTheExpectedAnswersInEveryClosure(TestCase testCase, ReasonerPath path) {
     var softly = new SoftAssertions();
-    try (var reasoner = DefeasibleReasoner.of(KnowledgeBase.from(testCase.ontology()))) {
+    try (var reasoner = path.reasonerFor(KnowledgeBase.from(testCase.ontology()))) {
       for (JsonNode instance : testCase.expected().get("abox").get("instances")) {
         String name = instance.get("individual").asText();
         String className = instance.get("class").asText();
@@ -78,9 +85,10 @@ class AboxTestCasesTest {
   /// An individual x with only the assertion C(x) is presumably D exactly when `C |~ D` holds
   /// in the same closure (docs/algorithms.md, Section 7). Checked for every defeasible query
   /// whose left side is satisfiable, against the expected answer of the query.
-  @ParameterizedTest(name = "{0}")
+  @ParameterizedTest(name = "{0}, {1}")
   @MethodSource("consistentCasesWithQueries")
-  void anIndividualWithOneAssertionGetsTheAnswersOfItsConcept(TestCase testCase) {
+  void anIndividualWithOneAssertionGetsTheAnswersOfItsConcept(
+      TestCase testCase, ReasonerPath path) {
     var kb = KnowledgeBase.from(testCase.ontology());
     Map<OWLClassExpression, List<JsonNode>> queriesBySub = satisfiableDefeasibleQueries(testCase);
     var softly = new SoftAssertions();
@@ -88,7 +96,7 @@ class AboxTestCasesTest {
       var single =
           KnowledgeBase.of(
               kb.strictAxioms(), kb.defaults(), Set.of(Owl.DF.getOWLClassAssertionAxiom(sub, X)));
-      try (var reasoner = DefeasibleReasoner.of(single)) {
+      try (var reasoner = path.reasonerFor(single)) {
         for (JsonNode entailment : entailments) {
           String query = entailment.get("query").asText();
           OWLClassExpression sup = testCase.parser().query(query).sup();

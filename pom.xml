@@ -29,6 +29,7 @@
     <module>dip-core</module>
     <module>dip-cli</module>
     <module>reference</module>
+    <module>dip-benchmarks</module>
   </modules>
 
   <properties>
