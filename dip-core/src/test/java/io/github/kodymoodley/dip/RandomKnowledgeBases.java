@@ -200,4 +200,12 @@ final class RandomKnowledgeBases {
     OWLClass named = CLASSES.get(random.nextInt(CLASSES.size()));
     return random.nextBoolean() ? named : Concepts.not(named);
   }
+
+  /// A random question that names one of the individuals of [#mixedWithAssertions] and
+  /// [#linked]: `r value i` or `not (r value i)`. Such a question can involve the cluster of `i`
+  /// as well as that of the individual asked about.
+  static OWLClassExpression aboutAnIndividual(Random random) {
+    OWLClassExpression link = DF.getOWLObjectHasValue(ROLE, pick(random, INDIVIDUALS));
+    return random.nextBoolean() ? link : Concepts.not(link);
+  }
 }

@@ -458,4 +458,34 @@ class DefeasibleReasonerTest {
     }
     assertThat(recording.created).isLessThanOrEqualTo(15);
   }
+
+  /// Nobody is a friend of a lonely person, and John is lonely, so strictly Kody is no friend of
+  /// John. Kody and John share no assertion, so they are in different clusters, but the
+  /// question names John, so it must use John's cluster too (docs/algorithms.md, Section 7).
+  private static final KnowledgeBase LONELY_JOHN =
+      KnowledgeBase.from(
+          Owl.ontology(
+              """
+              Declaration(ObjectProperty(:friendOf))
+              SubClassOf(:Lonely ObjectAllValuesFrom(ObjectInverseOf(:friendOf) owl:Nothing))
+              SubClassOf(Annotation(dip:defeasible "true") :Person :Friendly)
+              ClassAssertion(:Lonely :john)
+              ClassAssertion(:Person :kody)
+              """));
+
+  @ParameterizedTest
+  @EnumSource(value = Closure.class, names = "PREFERENTIAL", mode = EnumSource.Mode.EXCLUDE)
+  void aQuestionThatNamesAnotherIndividualUsesThatIndividualsCluster(Closure closure) {
+    var notFriendOfJohn =
+        Owl.not(Owl.DF.getOWLObjectHasValue(Owl.property("friendOf"), Owl.individual("john")));
+    try (var reasoner = DefeasibleReasoner.of(LONELY_JOHN)) {
+      assertThat(reasoner.entailsInstance(Owl.individual("kody"), notFriendOfJohn)).isTrue();
+      assertThat(
+              reasoner.entailsInstanceInEveryExtension(
+                  closure, Owl.individual("kody"), notFriendOfJohn))
+          .isTrue();
+      assertThat(reasoner.entailsInstanceInEveryExtension(closure, NOT_NAMED, notFriendOfJohn))
+          .isTrue();
+    }
+  }
 }

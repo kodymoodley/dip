@@ -101,6 +101,13 @@ class ReferenceComparisonTest {
           for (int q = 0; q < QUERIES; q++) {
             OWLNamedIndividual individual = RandomKnowledgeBases.pick(random, individuals);
             OWLClassExpression concept = RandomKnowledgeBases.rightSide(random, kb);
+            OWLClassExpression aboutAnother = RandomKnowledgeBases.aboutAnIndividual(random);
+            softly
+                .assertThat(
+                    reasoner.entailsInstanceInEveryExtension(closure, individual, aboutAnother))
+                .as("%s : %s in every extension in %s", individual, aboutAnother, closure)
+                .isEqualTo(
+                    reference.entailsInstanceInEveryExtension(name, individual, aboutAnother));
             softly
                 .assertThat(reasoner.entailsInstanceInEveryExtension(closure, individual, concept))
                 .as("%s : %s in every extension in %s", individual, concept, closure)
