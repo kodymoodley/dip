@@ -134,6 +134,13 @@ Penguin SubClassOf HasWings
   short names of the ontology. `entails` takes `C SubClassOf D` (do typical instances of C
   belong to D?), `C EquivalentTo D` and `C DisjointWith D`. The keyword can be written in any
   capitalisation.
+- When two entities of the same kind have the same short name, write a prefixed name with a
+  prefix that the ontology file declares, such as `a:Bird`, or the full IRI in angle brackets,
+  such as `<http://example.org/a#Bird>`. The tool refuses the short name and lists the ways to
+  write each entity, and its output uses them too.
+- An ontology file can be in any format OWLAPI reads. A file that only OWLAPI's OBO parser
+  accepts is refused unless its name ends in `.obo`, because that parser also accepts files that
+  are cut off. So is a file with no axioms.
 - Every closure is answered unless you choose some with `--closure` (`-c`), for example
   `-c rational -c lexicographic`. The `strict` line says whether the answer follows without
   defaults.

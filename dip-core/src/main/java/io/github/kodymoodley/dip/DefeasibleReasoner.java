@@ -49,12 +49,14 @@ public final class DefeasibleReasoner implements AutoCloseable {
     this.individuals = Set.copyOf(Extensions.individualsOf(knowledgeBase.assertions()));
   }
 
-  private static DefeasibleReasoner ranking(
+  /// A reasoner that computes the ranking of the knowledge base now.
+  private static DefeasibleReasoner getReasonerForComputingRanking(
       KnowledgeBase knowledgeBase, CheckedReasonerFactory factory) {
     return new DefeasibleReasoner(
         knowledgeBase, factory, RankedKnowledgeBase.of(knowledgeBase, factory));
   }
 
+  /// A reasoner that uses a ranking computed before.
   private static DefeasibleReasoner withRanking(
       KnowledgeBase knowledgeBase, Ranking ranking, CheckedReasonerFactory factory) {
     return new DefeasibleReasoner(
@@ -69,7 +71,7 @@ public final class DefeasibleReasoner implements AutoCloseable {
   /// @throws ReasonerFailureException if HermiT fails on the knowledge base
   public static DefeasibleReasoner of(KnowledgeBase knowledgeBase) {
     Objects.requireNonNull(knowledgeBase, "knowledgeBase");
-    return ranking(knowledgeBase, CheckedReasonerFactory.hermit());
+    return getReasonerForComputingRanking(knowledgeBase, CheckedReasonerFactory.hermit());
   }
 
   /// A reasoner for the knowledge base that uses the given OWL reasoner for classical checks.
@@ -84,7 +86,8 @@ public final class DefeasibleReasoner implements AutoCloseable {
   public static DefeasibleReasoner of(
       KnowledgeBase knowledgeBase, OWLReasonerFactory reasonerFactory) {
     Objects.requireNonNull(knowledgeBase, "knowledgeBase");
-    return ranking(knowledgeBase, CheckedReasonerFactory.check(reasonerFactory));
+    return getReasonerForComputingRanking(
+        knowledgeBase, CheckedReasonerFactory.check(reasonerFactory));
   }
 
   /// A reasoner for the knowledge base with a ranking computed before, for example one read by
@@ -293,8 +296,10 @@ public final class DefeasibleReasoner implements AutoCloseable {
   }
 
   /// The extensions that the answers about the individual come from. For an individual named in
-  /// the assertions these are [#extensions]. Any other individual has no assertions and no links
-  /// to the named ones, so it is given its defaults after them, at the end of each extension.
+  /// the assertions these are [#extensions]. Any other individual has no assertions, so it is
+  /// given its defaults after the named ones, at the end of each extension. When T* has no
+  /// nominals, nothing links it to the named individuals, and the answers are those for the
+  /// concept `owl:Thing` (docs/algorithms.md, Section 7).
   private List<Set<OWLAxiom>> extensionsFor(Closure closure, OWLNamedIndividual individual) {
     Objects.requireNonNull(closure, "closure");
     Objects.requireNonNull(individual, "individual");

@@ -31,7 +31,7 @@ class DefeasibleReasonerTest {
   private static final OWLNamedIndividual NOT_NAMED = Owl.individual("notNamed");
 
   /// Birds usually fly and have wings; penguins are birds that usually do not fly.
-  private static final KnowledgeBase PENGUINS =
+  private static final KnowledgeBase WINGED_PENGUINS =
       KnowledgeBase.from(
           ontology(
               """
@@ -41,11 +41,11 @@ class DefeasibleReasonerTest {
               SubClassOf(Annotation(dip:defeasible "true") :Penguin ObjectComplementOf(:Flies))
               """));
 
-  /// [#PENGUINS] with the assertion that Tweety is a penguin.
+  /// [#WINGED_PENGUINS] with the assertion that Tweety is a penguin.
   private static final KnowledgeBase TWEETY_THE_PENGUIN =
       new KnowledgeBase(
-          PENGUINS.strictAxioms(),
-          PENGUINS.defaults(),
+          WINGED_PENGUINS.strictAxioms(),
+          WINGED_PENGUINS.defaults(),
           Set.of(Owl.DF.getOWLClassAssertionAxiom(PENGUIN, TWEETY)));
 
   /// Everything is a bird and nothing is a bird, so the knowledge base has no model.
@@ -66,7 +66,7 @@ class DefeasibleReasonerTest {
     "LEXICOGRAPHIC, true"
   })
   void aDefaultOutsideTheConflictIsKeptOnlyByTheStrongerClosures(Closure closure, boolean holds) {
-    try (var reasoner = DefeasibleReasoner.of(PENGUINS)) {
+    try (var reasoner = DefeasibleReasoner.of(WINGED_PENGUINS)) {
       assertThat(reasoner.entailsDefault(closure, PENGUIN, HAS_WINGS)).isEqualTo(holds);
     }
   }
@@ -74,7 +74,7 @@ class DefeasibleReasonerTest {
   @ParameterizedTest
   @EnumSource(Closure.class)
   void theMoreSpecificDefaultWinsInEveryClosure(Closure closure) {
-    try (var reasoner = DefeasibleReasoner.of(PENGUINS)) {
+    try (var reasoner = DefeasibleReasoner.of(WINGED_PENGUINS)) {
       assertThat(reasoner.entailsDefault(closure, PENGUIN, Owl.not(FLIES))).isTrue();
     }
   }
@@ -82,7 +82,7 @@ class DefeasibleReasonerTest {
   @ParameterizedTest
   @EnumSource(Closure.class)
   void aDefaultWithAnUnsatisfiableLeftSideFollowsInEveryClosure(Closure closure) {
-    try (var reasoner = DefeasibleReasoner.of(PENGUINS)) {
+    try (var reasoner = DefeasibleReasoner.of(WINGED_PENGUINS)) {
       assertThat(reasoner.entailsDefault(closure, Owl.and(BIRD, Owl.not(BIRD)), Owl.NOTHING))
           .isTrue();
     }
@@ -91,14 +91,14 @@ class DefeasibleReasonerTest {
   @ParameterizedTest
   @EnumSource(Closure.class)
   void anExceptionalButSatisfiableConceptDoesNotTypicallyBelongToNothing(Closure closure) {
-    try (var reasoner = DefeasibleReasoner.of(PENGUINS)) {
+    try (var reasoner = DefeasibleReasoner.of(WINGED_PENGUINS)) {
       assertThat(reasoner.entailsDefault(closure, PENGUIN, Owl.NOTHING)).isFalse();
     }
   }
 
   @Test
   void strictSubsumptionsComeFromTheStrictAxioms() {
-    try (var reasoner = DefeasibleReasoner.of(PENGUINS)) {
+    try (var reasoner = DefeasibleReasoner.of(WINGED_PENGUINS)) {
       assertThat(reasoner.entailsSubsumption(PENGUIN, BIRD)).isTrue();
       assertThat(reasoner.entailsSubsumption(BIRD, FLIES)).isFalse();
     }
@@ -106,7 +106,7 @@ class DefeasibleReasonerTest {
 
   @Test
   void theRankOfAConceptIsGiven() {
-    try (var reasoner = DefeasibleReasoner.of(PENGUINS)) {
+    try (var reasoner = DefeasibleReasoner.of(WINGED_PENGUINS)) {
       assertThat(reasoner.rankOf(PENGUIN)).isEqualTo(new Rank.Finite(1));
     }
   }
@@ -157,13 +157,13 @@ class DefeasibleReasonerTest {
   @Test
   void withARankingComputedBeforeTheAssertionsAreStillCheckedForConsistency() {
     Ranking ranking;
-    try (var reasoner = DefeasibleReasoner.of(PENGUINS)) {
+    try (var reasoner = DefeasibleReasoner.of(WINGED_PENGUINS)) {
       ranking = reasoner.ranking();
     }
     var tweetyIsNotABird =
         new KnowledgeBase(
-            PENGUINS.strictAxioms(),
-            PENGUINS.defaults(),
+            WINGED_PENGUINS.strictAxioms(),
+            WINGED_PENGUINS.defaults(),
             Set.of(
                 Owl.DF.getOWLClassAssertionAxiom(PENGUIN, TWEETY),
                 Owl.DF.getOWLClassAssertionAxiom(Owl.not(BIRD), TWEETY)));
@@ -175,7 +175,7 @@ class DefeasibleReasonerTest {
   @Test
   void aRankingOfAnotherKnowledgeBaseIsRejected() {
     Ranking penguinRanking;
-    try (var reasoner = DefeasibleReasoner.of(PENGUINS)) {
+    try (var reasoner = DefeasibleReasoner.of(WINGED_PENGUINS)) {
       penguinRanking = reasoner.ranking();
     }
     assertThatIllegalArgumentException()
@@ -185,13 +185,13 @@ class DefeasibleReasonerTest {
   @Test
   void aReasonerThatIgnoresAxiomsIsRejected() {
     assertThatIllegalArgumentException()
-        .isThrownBy(() -> DefeasibleReasoner.of(PENGUINS, new StructuralReasonerFactory()));
+        .isThrownBy(() -> DefeasibleReasoner.of(WINGED_PENGUINS, new StructuralReasonerFactory()));
   }
 
   @Test
   void closeDisposesOfEveryReasonerIncludingThoseOfPreferentialQuestions() {
     var recording = new RecordingHermitFactory();
-    try (var reasoner = DefeasibleReasoner.of(PENGUINS, recording)) {
+    try (var reasoner = DefeasibleReasoner.of(WINGED_PENGUINS, recording)) {
       reasoner.entailsDefault(Closure.PREFERENTIAL, PENGUIN, HAS_WINGS);
     }
     assertThat(recording.disposed).isEqualTo(recording.created);
@@ -276,7 +276,7 @@ class DefeasibleReasonerTest {
 
   @Test
   void anEmptyAboxHasOneEmptyExtension() {
-    try (var reasoner = DefeasibleReasoner.of(PENGUINS)) {
+    try (var reasoner = DefeasibleReasoner.of(WINGED_PENGUINS)) {
       assertThat(reasoner.extensions(Closure.RATIONAL)).containsExactly(Set.of());
     }
   }
@@ -301,12 +301,12 @@ class DefeasibleReasonerTest {
   void nullArgumentsAreRejected() {
     assertThatNullPointerException().isThrownBy(() -> DefeasibleReasoner.of(null));
     assertThatNullPointerException()
-        .isThrownBy(() -> DefeasibleReasoner.of(PENGUINS, (OWLReasonerFactory) null));
+        .isThrownBy(() -> DefeasibleReasoner.of(WINGED_PENGUINS, (OWLReasonerFactory) null));
     assertThatNullPointerException()
-        .isThrownBy(() -> DefeasibleReasoner.of(PENGUINS, (Ranking) null));
+        .isThrownBy(() -> DefeasibleReasoner.of(WINGED_PENGUINS, (Ranking) null));
     assertThatNullPointerException()
         .isThrownBy(() -> DefeasibleReasoner.of(null, (Ranking) null, new ReasonerFactory()));
-    try (var reasoner = DefeasibleReasoner.of(PENGUINS)) {
+    try (var reasoner = DefeasibleReasoner.of(WINGED_PENGUINS)) {
       assertThatNullPointerException().isThrownBy(() -> reasoner.entailsDefault(null, BIRD, FLIES));
       assertThatNullPointerException()
           .isThrownBy(() -> reasoner.entailsDefault(Closure.RATIONAL, null, FLIES));

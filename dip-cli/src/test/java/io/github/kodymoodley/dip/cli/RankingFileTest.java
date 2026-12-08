@@ -80,6 +80,14 @@ class RankingFileTest {
   }
 
   @Test
+  void aRankingFileInAFolderThatDoesNotExistIsReportedClearly() {
+    Path missing = folder.resolve("missing").resolve("ranking.ofn");
+    var result = Dip.run("entails", penguins.toString(), QUESTION, "--ranking", missing.toString());
+    assertThat(result.status()).isEqualTo(1);
+    assertThat(result.err()).contains("the folder does not exist");
+  }
+
+  @Test
   void theRankCommandSavesAndUsesTheRankingToo() {
     var first = Dip.run("rank", penguins.toString(), "--ranking", rankingFile.toString());
     var second = Dip.run("rank", penguins.toString(), "--ranking", rankingFile.toString());

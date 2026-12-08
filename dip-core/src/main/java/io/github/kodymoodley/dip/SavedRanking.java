@@ -2,8 +2,13 @@ package io.github.kodymoodley.dip;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -43,16 +48,18 @@ public final class SavedRanking {
 
   /// The annotation property that gives the rank of a default: a non-negative integer, or the
   /// text `infinite`.
-  public static final IRI RANK_PROPERTY = IRI.create("http://cair.org.za/rank");
+  public static final IRI RANK_PROPERTY = IRI.create(KnowledgeBase.DIP_NAMESPACE + "rank");
 
   /// The ontology annotation property that holds the fingerprint of the knowledge base.
-  public static final IRI FINGERPRINT_PROPERTY = IRI.create("http://cair.org.za/fingerprint");
+  private static final IRI FINGERPRINT_PROPERTY =
+      IRI.create(KnowledgeBase.DIP_NAMESPACE + "fingerprint");
 
   /// The ontology annotation property that holds the version of the format, [#FORMAT_VERSION].
-  public static final IRI FORMAT_PROPERTY = IRI.create("http://cair.org.za/rankingFormat");
+  private static final IRI FORMAT_PROPERTY =
+      IRI.create(KnowledgeBase.DIP_NAMESPACE + "rankingFormat");
 
-  /// The version of the format that this class writes and reads.
-  public static final String FORMAT_VERSION = "1";
+  /// The version of the format that this class writes and reads (docs/ranking-format.md).
+  private static final String FORMAT_VERSION = "1";
 
   private static final String INFINITE = "infinite";
   private static final OWLDataFactory DF = Concepts.factory();
@@ -143,11 +150,25 @@ public final class SavedRanking {
     Objects.requireNonNull(file, "file");
     OWLOntology ontology = toOntology(knowledgeBase, ranking);
     var format = new FunctionalSyntaxDocumentFormat();
-    format.setPrefix("dip:", "http://cair.org.za/");
-    try (OutputStream out = Files.newOutputStream(file)) {
-      ontology.getOWLOntologyManager().saveOntology(ontology, format, out);
-    } catch (OWLOntologyStorageException e) {
-      throw new IOException("Cannot write the ranking to " + file + ": " + e.getMessage(), e);
+    format.setPrefix("dip:", KnowledgeBase.DIP_NAMESPACE);
+    // Written to a new file next to the target and then moved over it, so that a failed write
+    // never leaves a broken file in place of a good one.
+    Path folder = file.toAbsolutePath().getParent();
+    Path temporary;
+    try {
+      temporary = Files.createTempFile(folder, file.getFileName().toString(), ".tmp");
+    } catch (FileSystemException e) {
+      throw new IOException("Cannot write the ranking to " + file + ": " + reason(e), e);
+    }
+    try {
+      try (OutputStream out = Files.newOutputStream(temporary)) {
+        ontology.getOWLOntologyManager().saveOntology(ontology, format, out);
+      } catch (OWLOntologyStorageException e) {
+        throw new IOException("Cannot write the ranking to " + file + ": " + e.getMessage(), e);
+      }
+      moveOver(temporary, file);
+    } finally {
+      Files.deleteIfExists(temporary);
     }
   }
 
@@ -167,7 +188,7 @@ public final class SavedRanking {
       throws IOException, RankingMismatchException {
     Objects.requireNonNull(file, "file");
     Objects.requireNonNull(knowledgeBase, "knowledgeBase");
-    if (!Files.isReadable(file)) {
+    if (!Files.isRegularFile(file) || !Files.isReadable(file)) {
       throw new IOException("Cannot read the ranking file " + file);
     }
     OWLOntology saved;
@@ -237,6 +258,18 @@ public final class SavedRanking {
     for (Default d : kb.defaults()) {
       switch (saved.get(d)) {
         case Rank.Finite(int value) -> {
+          // Every rank holds at least one default, so no rank reaches the number of defaults.
+          // Checked before the ranks are made, so that a large number in a changed file gives
+          // an error instead of running out of memory.
+          if (value >= kb.defaults().size()) {
+            throw new IllegalArgumentException(
+                "A rank must be lower than the number of defaults, "
+                    + kb.defaults().size()
+                    + ": rank "
+                    + value
+                    + " of "
+                    + d);
+          }
           while (ranks.size() <= value) {
             ranks.add(new ArrayList<>());
           }
@@ -281,6 +314,28 @@ public final class SavedRanking {
     return annotations
         .map(a -> a.getValue().asLiteral().map(OWLLiteral::getLiteral).orElse(""))
         .toList();
+  }
+
+  /// Moves the file over the target, in one step if the file system can.
+  private static void moveOver(Path source, Path target) throws IOException {
+    try {
+      Files.move(
+          source, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+    } catch (AtomicMoveNotSupportedException e) {
+      Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+    } catch (FileSystemException e) {
+      throw new IOException("Cannot write the ranking to " + target + ": " + reason(e), e);
+    }
+  }
+
+  /// Why a file operation failed, in words. Java's own messages for these errors give only the
+  /// file name.
+  private static String reason(FileSystemException e) {
+    return switch (e) {
+      case NoSuchFileException _ -> "the folder does not exist";
+      case AccessDeniedException _ -> "access is denied";
+      default -> Objects.requireNonNullElse(e.getReason(), e.getClass().getSimpleName());
+    };
   }
 
   private static OWLOntology createOntology(OWLOntologyManager manager, List<OWLAxiom> axioms) {

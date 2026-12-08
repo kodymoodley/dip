@@ -3,6 +3,7 @@ package io.github.kodymoodley.dip;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.kodymoodley.dip.reference.ManchesterParser;
+import io.github.kodymoodley.dip.reference.TestCaseFolder;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -24,7 +25,7 @@ final class TestCases {
   /// The folder of test cases: the nearest `test-cases` folder in the working directory or one
   /// of its parents. Maven runs tests in the module folder and an IDE may run them in the
   /// repository folder; both find it.
-  static final Path FOLDER = findFolder();
+  static final Path FOLDER = TestCaseFolder.find();
 
   /// One test case.
   ///
@@ -53,13 +54,7 @@ final class TestCases {
 
   /// The name a closure has in the test cases and in the reference reasoner.
   static String nameOf(Closure closure) {
-    return switch (closure) {
-      case PREFERENTIAL -> "preferential";
-      case RATIONAL -> "rational";
-      case BASIC_RELEVANT -> "basicRelevant";
-      case MINIMAL_RELEVANT -> "minimalRelevant";
-      case LEXICOGRAPHIC -> "lexicographic";
-    };
+    return TestCaseFolder.closureName(closure.name());
   }
 
   /// Every case, in the order of the file names.
@@ -89,15 +84,6 @@ final class TestCases {
       result.add(d.asSubClassOf());
     }
     return result;
-  }
-
-  private static Path findFolder() {
-    for (Path dir = Path.of("").toAbsolutePath(); dir != null; dir = dir.getParent()) {
-      if (Files.isDirectory(dir.resolve("test-cases"))) {
-        return dir.resolve("test-cases");
-      }
-    }
-    throw new IllegalStateException("No test-cases folder in the working directory or above it");
   }
 
   private static TestCase read(Path jsonFile) {

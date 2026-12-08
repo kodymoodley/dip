@@ -8,21 +8,17 @@ import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.semanticweb.owlapi.apibinding.OWLManager;
-import org.semanticweb.owlapi.expression.ShortFormEntityChecker;
 import org.semanticweb.owlapi.io.OWLParserException;
 import org.semanticweb.owlapi.manchestersyntax.renderer.ManchesterOWLSyntaxObjectRenderer;
 import org.semanticweb.owlapi.model.OWLClassExpression;
-import org.semanticweb.owlapi.model.OWLDataFactory;
-import org.semanticweb.owlapi.model.OWLEntity;
 import org.semanticweb.owlapi.model.OWLNamedIndividual;
 import org.semanticweb.owlapi.model.OWLObject;
 import org.semanticweb.owlapi.model.OWLOntology;
-import org.semanticweb.owlapi.util.BidirectionalShortFormProviderAdapter;
-import org.semanticweb.owlapi.util.SimpleShortFormProvider;
+import org.semanticweb.owlapi.util.ShortFormProvider;
 import org.semanticweb.owlapi.util.mansyntax.ManchesterOWLSyntaxParser;
 
-/// Reads and writes class expressions in the Manchester syntax that Protégé uses, with the short
-/// names of the entities of one ontology and its imports, such as `Bird and not Flies`.
+/// Reads and writes class expressions in the Manchester syntax that Protégé uses, with the names
+/// of the entities of one ontology and its imports, such as `Bird and not Flies` (see [Names]).
 ///
 /// Not thread-safe: the OWLAPI parser keeps state between calls.
 final class ManchesterSyntax {
@@ -34,18 +30,12 @@ final class ManchesterSyntax {
       Pattern.compile("\\s+(SubClassOf|EquivalentTo|DisjointWith)\\s+", Pattern.CASE_INSENSITIVE);
 
   private final ManchesterOWLSyntaxParser parser = OWLManager.createManchesterParser();
-  private final BidirectionalShortFormProviderAdapter shortForms;
+  private final Names names;
 
-  /// Syntax for the short names of the entities in the ontology and its imports, and for
-  /// `Thing` and `Nothing`.
+  /// Syntax for the names of the entities in the ontology and its imports (see [Names]).
   ManchesterSyntax(OWLOntology ontology) {
-    OWLDataFactory df = ontology.getOWLOntologyManager().getOWLDataFactory();
-    shortForms =
-        new BidirectionalShortFormProviderAdapter(
-            ontology.importsClosure().toList(), new SimpleShortFormProvider());
-    shortForms.add(df.getOWLThing());
-    shortForms.add(df.getOWLNothing());
-    parser.setOWLEntityChecker(new ShortFormEntityChecker(shortForms));
+    names = new Names(ontology);
+    parser.setOWLEntityChecker(names);
     parser.setDefaultOntology(ontology);
   }
 
@@ -97,7 +87,7 @@ final class ManchesterSyntax {
   /// A class expression such as `Bird and not Flies`.
   ///
   /// @throws IllegalArgumentException if the text is not a class expression over the names of
-  ///     the ontology
+  ///     the ontology, or uses a short name that more than one entity of its kind has
   OWLClassExpression classExpression(String text) {
     parser.setStringToParse(text);
     try {
@@ -130,22 +120,23 @@ final class ManchesterSyntax {
     return new ClassQuestion(left, relation, right);
   }
 
-  /// The individual of the ontology with this short name.
+  /// The individual of the ontology with this name (see [Names]).
   ///
-  /// @throws IllegalArgumentException if the ontology has no individual with this name
+  /// @throws IllegalArgumentException if the ontology has no individual with this name, or if
+  ///     the name is a short name that more than one individual has
   OWLNamedIndividual individual(String name) {
-    return shortForms.getEntities(name).stream()
-        .filter(OWLEntity::isOWLNamedIndividual)
-        .map(OWLEntity::asOWLNamedIndividual)
-        .findFirst()
-        .orElseThrow(
-            () -> new IllegalArgumentException("The ontology has no individual named " + name));
+    OWLNamedIndividual individual = names.getOWLIndividual(name);
+    if (individual == null) {
+      throw new IllegalArgumentException("The ontology has no individual named " + name);
+    }
+    return individual;
   }
 
-  /// The object in Manchester syntax with short names, on one line, such as `not (Flies)`.
+  /// The object in Manchester syntax, on one line, with names written as [Names] writes them,
+  /// such as `not (Flies)`.
   String render(OWLObject object) {
     var text = new StringWriter();
-    object.accept(new OneLineRenderer(text));
+    object.accept(new OneLineRenderer(text, names));
     return text.toString();
   }
 
@@ -153,8 +144,8 @@ final class ManchesterSyntax {
   /// unless told not to. Only a subclass can tell it, because the setting is protected.
   private static final class OneLineRenderer extends ManchesterOWLSyntaxObjectRenderer {
 
-    OneLineRenderer(Writer writer) {
-      super(writer, new SimpleShortFormProvider());
+    OneLineRenderer(Writer writer, ShortFormProvider names) {
+      super(writer, names);
       setUseWrapping(false);
     }
   }

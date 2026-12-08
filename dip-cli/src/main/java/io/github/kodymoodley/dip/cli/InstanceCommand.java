@@ -13,7 +13,6 @@ import org.semanticweb.owlapi.model.OWLNamedIndividual;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Model.CommandSpec;
-import picocli.CommandLine.Option;
 import picocli.CommandLine.ParameterException;
 import picocli.CommandLine.Parameters;
 import picocli.CommandLine.Spec;
@@ -45,16 +44,11 @@ final class InstanceCommand implements Callable<Integer> {
       description = "A class expression, in quotes, such as 'Bird and not Flies'.")
   private String className;
 
-  @Option(
-      names = {"-c", "--closure"},
-      paramLabel = "CLOSURE",
-      converter = ClosureNames.class,
-      description = ClosureNames.OPTION_DESCRIPTION)
-  private List<Closure> closures = new ArrayList<>();
+  @Mixin private ClosureOptions closures;
 
   @Override
   public Integer call() throws IOException {
-    if (closures.contains(Closure.PREFERENTIAL)) {
+    if (closures.named(Closure.PREFERENTIAL)) {
       throw new ParameterException(
           spec.commandLine(),
           "Preferential closure has no procedure for questions about individuals;"
@@ -63,14 +57,14 @@ final class InstanceCommand implements Callable<Integer> {
     KnowledgeBaseOptions.Input input = options.read();
     OWLNamedIndividual individual = input.syntax().individual(individualName);
     OWLClassExpression concept = input.syntax().classExpression(className);
-    try (var reasoner = options.openReasoner(input.knowledgeBase(), spec.commandLine().getErr())) {
-      Commands.requireConsistent(reasoner);
+    try (var reasoner =
+        options.openConsistentReasoner(input.knowledgeBase(), spec.commandLine().getErr())) {
       List<List<String>> rows = new ArrayList<>();
       rows.add(List.of("", "in every extension", "in some extension"));
       String strict = Table.yesOrNo(reasoner.entailsInstance(individual, concept));
       rows.add(List.of("strict", strict, strict));
       EnumSet<Closure> forIndividuals = EnumSet.complementOf(EnumSet.of(Closure.PREFERENTIAL));
-      for (Closure closure : ClosureNames.chosen(closures, forIndividuals)) {
+      for (Closure closure : closures.chosen(forIndividuals)) {
         rows.add(answers(reasoner, closure, individual, concept));
       }
       spec.commandLine()

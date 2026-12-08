@@ -36,7 +36,7 @@ class EntailsCommandTest {
   }
 
   @Test
-  void onlyTheChosenClosuresAreAnsweredWeakestFirst() {
+  void onlyTheChosenClosuresAreAnsweredOnceEachWeakestFirst() {
     var result =
         Dip.run(
             "entails",
@@ -45,7 +45,9 @@ class EntailsCommandTest {
             "--closure",
             "lexicographic",
             "-c",
-            "RATIONAL");
+            "RATIONAL",
+            "-c",
+            "lexicographic");
     assertThat(result.out())
         .isEqualTo(
             """

@@ -2,7 +2,7 @@
 
 Ranking a knowledge base is the slow step of defeasible reasoning (docs/algorithms.md, Section 4). A ranking depends only on the strict axioms and the defaults, so it can be saved and used again until either of them changes. `SavedRanking` in `dip-core` writes and reads this format.
 
-The user's ontology is never changed. A saved ranking is a separate, small OWL ontology. `SavedRanking.save` writes it in OWL functional syntax, and `SavedRanking.load` reads only that syntax, because some of OWLAPI's other parsers accept broken text. Any OWL format can hold the ontology: load it yourself and pass it to `SavedRanking.fromOntology`.
+The user's ontology is never changed. A saved ranking is a separate, small OWL ontology. `SavedRanking.save` writes it in OWL functional syntax, to a new file that then replaces the old one, so a failed write never leaves a broken file. `SavedRanking.load` reads only that syntax, because some of OWLAPI's other parsers accept broken text. Any OWL format can hold the ontology: load it yourself and pass it to `SavedRanking.fromOntology`.
 
 ## Contents
 
@@ -45,7 +45,7 @@ So the fingerprint does not depend on the order of the axioms, on annotations, o
 `SavedRanking.load` and `SavedRanking.fromOntology` read a saved ranking for a given knowledge base:
 
 - If the fingerprint differs from that of the knowledge base, they throw `RankingMismatchException`. The knowledge base has changed since the ranking was saved, so it must be ranked again. A saved ranking is never used for a different knowledge base.
-- If the ontology is not a saved ranking in this format, they throw `IllegalArgumentException`. This happens when an annotation is missing or appears twice, when a rank is not a non-negative integer or `infinite`, when an axiom is not a `SubClassOf` axiom, when a default appears twice, when the defaults differ from those of the knowledge base, or when a rank between 0 and the highest rank has no defaults.
+- If the ontology is not a saved ranking in this format, they throw `IllegalArgumentException`. This happens when an annotation is missing or appears twice, when a rank is not a non-negative integer or `infinite`, when an axiom is not a `SubClassOf` axiom, when a default appears twice, when the defaults differ from those of the knowledge base, when a rank is not lower than the number of defaults, or when a rank between 0 and the highest rank has no defaults.
 
 The ranking read back equals the one that was saved, with the defaults of each rank in the order of the knowledge base.
 

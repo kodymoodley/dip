@@ -11,7 +11,6 @@ import java.util.concurrent.Callable;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Model.CommandSpec;
-import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
 import picocli.CommandLine.Spec;
 
@@ -34,26 +33,21 @@ final class EntailsCommand implements Callable<Integer> {
   @Parameters(index = "1", paramLabel = "QUESTION", description = "The question, in quotes.")
   private String question;
 
-  @Option(
-      names = {"-c", "--closure"},
-      paramLabel = "CLOSURE",
-      converter = ClosureNames.class,
-      description = ClosureNames.OPTION_DESCRIPTION)
-  private List<Closure> closures = new ArrayList<>();
+  @Mixin private ClosureOptions closures;
 
   @Override
   public Integer call() throws IOException {
     KnowledgeBaseOptions.Input input = options.read();
     ManchesterSyntax.ClassQuestion parsed = input.syntax().classQuestion(question);
     Default asked = parsed.asDefault();
-    try (var reasoner = options.openReasoner(input.knowledgeBase(), spec.commandLine().getErr())) {
-      Commands.requireConsistent(reasoner);
+    try (var reasoner =
+        options.openConsistentReasoner(input.knowledgeBase(), spec.commandLine().getErr())) {
       List<List<String>> rows = new ArrayList<>();
       rows.add(
           List.of(
               "strict",
               Table.yesOrNo(reasoner.entailsSubsumption(asked.antecedent(), asked.consequent()))));
-      for (Closure closure : ClosureNames.chosen(closures, EnumSet.allOf(Closure.class))) {
+      for (Closure closure : closures.chosen(EnumSet.allOf(Closure.class))) {
         rows.add(List.of(ClosureNames.label(closure), answer(reasoner, closure, asked)));
       }
       spec.commandLine().getOut().println(input.syntax().render(parsed));
