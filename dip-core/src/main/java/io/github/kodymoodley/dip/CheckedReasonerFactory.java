@@ -173,6 +173,9 @@ final class CheckedReasonerFactory {
 
   private IllegalArgumentException failedOnCheck(RuntimeException e) {
     return new IllegalArgumentException(
-        reasonerName() + " failed on a basic check, so DIP cannot use it: " + e.getMessage(), e);
+        reasonerName()
+            + " failed on a basic check, so DIP cannot use it: "
+            + EntailmentChecker.describe(e),
+        e);
   }
 }

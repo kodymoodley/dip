@@ -35,4 +35,13 @@ class MainTest {
   void anUnknownCommandIsAUsageError() {
     assertThat(Dip.run("classify").status()).isEqualTo(2);
   }
+
+  @Test
+  void eachCommandHasItsOwnHelpOption() {
+    for (String command : new String[] {"rank", "entails", "instance"}) {
+      var result = Dip.run(command, "--help");
+      assertThat(result.status()).as(command).isZero();
+      assertThat(result.out()).as(command).startsWith("Usage: dip " + command);
+    }
+  }
 }

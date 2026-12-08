@@ -86,14 +86,14 @@ final class ManchesterSyntax {
 
   /// A class expression such as `Bird and not Flies`.
   ///
-  /// @throws IllegalArgumentException if the text is not a class expression over the names of
+  /// @throws CommandFailedException if the text is not a class expression over the names of
   ///     the ontology, or uses a short name that more than one entity of its kind has
   OWLClassExpression classExpression(String text) {
     parser.setStringToParse(text);
     try {
       return parser.parseClassExpression();
     } catch (OWLParserException e) {
-      throw new IllegalArgumentException(
+      throw new CommandFailedException(
           "Cannot read the class expression '"
               + text
               + "': "
@@ -105,29 +105,40 @@ final class ManchesterSyntax {
   /// A question such as `Penguin SubClassOf not Flies`, `A EquivalentTo B` or
   /// `A DisjointWith B`.
   ///
-  /// @throws IllegalArgumentException if the text is not of one of these forms
+  /// @throws CommandFailedException if the text is not of one of these forms
   ClassQuestion classQuestion(String text) {
-    Matcher matcher = RELATION.matcher(text);
+    // Spaces at both ends, so that a keyword with nothing before or after it is still found.
+    String padded = " " + text + " ";
+    Matcher matcher = RELATION.matcher(padded);
     if (!matcher.find()) {
-      throw new IllegalArgumentException(
+      throw new CommandFailedException(
           "Expected a question such as 'Penguin SubClassOf not Flies', with SubClassOf,"
               + " EquivalentTo or DisjointWith between two classes: "
               + text);
     }
     var relation = Relation.fromKeyword(matcher.group(1));
-    OWLClassExpression left = classExpression(text.substring(0, matcher.start()).strip());
-    OWLClassExpression right = classExpression(text.substring(matcher.end()).strip());
-    return new ClassQuestion(left, relation, right);
+    String left = padded.substring(0, matcher.start()).strip();
+    String right = padded.substring(matcher.end()).strip();
+    if (left.isEmpty() || right.isEmpty()) {
+      throw new CommandFailedException(
+          "The question has no class on the "
+              + (left.isEmpty() ? "left" : "right")
+              + " of "
+              + relation.keyword()
+              + ": "
+              + text);
+    }
+    return new ClassQuestion(classExpression(left), relation, classExpression(right));
   }
 
   /// The individual of the ontology with this name (see [Names]).
   ///
-  /// @throws IllegalArgumentException if the ontology has no individual with this name, or if
+  /// @throws CommandFailedException if the ontology has no individual with this name, or if
   ///     the name is a short name that more than one individual has
   OWLNamedIndividual individual(String name) {
     OWLNamedIndividual individual = names.getOWLIndividual(name);
     if (individual == null) {
-      throw new IllegalArgumentException("The ontology has no individual named " + name);
+      throw new CommandFailedException("The ontology has no individual named " + name);
     }
     return individual;
   }

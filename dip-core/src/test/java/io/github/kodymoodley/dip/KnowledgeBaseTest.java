@@ -38,7 +38,7 @@ class KnowledgeBaseTest {
     void aDefaultGivenTwiceIsKeptOnceInItsFirstPlace() {
       var ab = new Default(A, B);
       var bc = new Default(B, C);
-      var kb = new KnowledgeBase(Set.of(), List.of(ab, bc, ab), Set.of());
+      var kb = KnowledgeBase.of(Set.of(), List.of(ab, bc, ab), Set.of());
       assertThat(kb.defaults()).containsExactly(ab, bc);
     }
 
@@ -46,7 +46,7 @@ class KnowledgeBaseTest {
     void laterChangesToTheInputDoNotChangeTheKnowledgeBase() {
       List<Default> defaults = new ArrayList<>(List.of(new Default(A, B)));
       Set<OWLAxiom> strictAxioms = new HashSet<>(Set.of(sub(A, C)));
-      var kb = new KnowledgeBase(strictAxioms, defaults, Set.of());
+      var kb = KnowledgeBase.of(strictAxioms, defaults, Set.of());
       defaults.add(new Default(B, C));
       strictAxioms.add(sub(B, C));
       assertThat(kb.defaults()).hasSize(1);
@@ -58,17 +58,17 @@ class KnowledgeBaseTest {
       var comment = Set.of(DF.getRDFSComment("why"));
       var assertion = DF.getOWLClassAssertionAxiom(A, individual("a"));
       var kb =
-          new KnowledgeBase(
+          KnowledgeBase.of(
               Set.of(DF.getOWLSubClassOfAxiom(A, B, comment)),
               List.of(),
               Set.of(assertion.getAnnotatedAxiom(comment)));
-      assertThat(kb).isEqualTo(new KnowledgeBase(Set.of(sub(A, B)), List.of(), Set.of(assertion)));
+      assertThat(kb).isEqualTo(KnowledgeBase.of(Set.of(sub(A, B)), List.of(), Set.of(assertion)));
     }
 
     @Test
     void theOrderOfTheAxiomsIsKept() {
       var given = new LinkedHashSet<OWLAxiom>(List.of(sub(C, A), sub(A, B), sub(B, C)));
-      assertThat(new KnowledgeBase(given, List.of(), Set.of()).strictAxioms())
+      assertThat(KnowledgeBase.of(given, List.of(), Set.of()).strictAxioms())
           .containsExactly(sub(C, A), sub(A, B), sub(B, C));
     }
 
@@ -76,7 +76,7 @@ class KnowledgeBaseTest {
     void anAssertionIsNotAStrictAxiom() {
       assertThatIllegalArgumentException()
           .isThrownBy(() ->
-              new KnowledgeBase(
+              KnowledgeBase.of(
                   Set.of(DF.getOWLClassAssertionAxiom(A, individual("a"))), List.of(), Set.of()))
           .withMessageContaining("Not a strict TBox or RBox axiom");
     }
@@ -85,13 +85,13 @@ class KnowledgeBaseTest {
     void aDeclarationIsNotAStrictAxiom() {
       assertThatIllegalArgumentException()
           .isThrownBy(
-              () -> new KnowledgeBase(Set.of(DF.getOWLDeclarationAxiom(A)), List.of(), Set.of()));
+              () -> KnowledgeBase.of(Set.of(DF.getOWLDeclarationAxiom(A)), List.of(), Set.of()));
     }
 
     @Test
     void aTBoxAxiomIsNotAnAssertion() {
       assertThatIllegalArgumentException()
-          .isThrownBy(() -> new KnowledgeBase(Set.of(), List.of(), Set.of(sub(A, B))))
+          .isThrownBy(() -> KnowledgeBase.of(Set.of(), List.of(), Set.of(sub(A, B))))
           .withMessageContaining("Not an ABox assertion");
     }
 
@@ -101,7 +101,7 @@ class KnowledgeBaseTest {
       List<Default> defaults = new ArrayList<>();
       defaults.add(null);
       assertThatNullPointerException()
-          .isThrownBy(() -> new KnowledgeBase(Set.of(), defaults, Set.of()));
+          .isThrownBy(() -> KnowledgeBase.of(Set.of(), defaults, Set.of()));
     }
   }
 
@@ -282,7 +282,7 @@ class KnowledgeBaseTest {
                   Declaration(Class(:A))
                   AnnotationAssertion(rdfs:label :A "A")
                   """));
-      assertThat(kb).isEqualTo(new KnowledgeBase(Set.of(), List.of(), Set.of()));
+      assertThat(kb).isEqualTo(KnowledgeBase.of(Set.of(), List.of(), Set.of()));
     }
 
     @Test
@@ -319,5 +319,13 @@ class KnowledgeBaseTest {
       assertThat(kb.defaults().size() + kb.strictAxioms().size() + kb.assertions().size())
           .isPositive();
     }
+  }
+
+  @Test
+  void theOrderOfTheDefaultsPlaysNoPartInEquality() {
+    var ab = new Default(A, B);
+    var bc = new Default(B, C);
+    assertThat(KnowledgeBase.of(Set.of(), List.of(ab, bc), Set.of()))
+        .isEqualTo(KnowledgeBase.of(Set.of(), List.of(bc, ab), Set.of()));
   }
 }

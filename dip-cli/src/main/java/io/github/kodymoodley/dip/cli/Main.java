@@ -1,11 +1,11 @@
 package io.github.kodymoodley.dip.cli;
 
 import io.github.kodymoodley.dip.ReasonerFailureException;
+import java.io.Console;
 import java.io.IOException;
-import java.nio.file.AccessDeniedException;
-import java.nio.file.NoSuchFileException;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
+import picocli.CommandLine.Help.Ansi;
 import picocli.CommandLine.IVersionProvider;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.ParameterException;
@@ -20,6 +20,8 @@ import picocli.CommandLine.Spec;
 @Command(
     name = "dip",
     mixinStandardHelpOptions = true,
+    // Gives every command its own --help and --version.
+    scope = CommandLine.ScopeType.INHERIT,
     versionProvider = Main.Version.class,
     description = "Defeasible reasoning for OWL ontologies.",
     subcommands = {
@@ -42,8 +44,18 @@ public final class Main implements Runnable {
   }
 
   /// The command line of `dip`, ready to run.
+  // System.console() can still be null when no console is available at all, as in Maven's
+  // test process, although Error Prone's SystemConsoleNull check says it no longer is.
+  @SuppressWarnings("SystemConsoleNull")
   static CommandLine commandLine() {
-    return new CommandLine(new Main()).setExecutionExceptionHandler(Main::report);
+    var commandLine = new CommandLine(new Main()).setExecutionExceptionHandler(Main::report);
+    // Colours only on a terminal: picocli's own check lets them into redirected help on some
+    // Windows terminals.
+    Console console = System.console();
+    boolean terminal = console != null && console.isTerminal();
+    commandLine.setColorScheme(
+        CommandLine.Help.defaultColorScheme(terminal ? Ansi.AUTO : Ansi.OFF));
+    return commandLine;
   }
 
   /// Without a command, says which commands there are.
@@ -57,15 +69,7 @@ public final class Main implements Runnable {
   /// where every exception is caught: the top of the program.
   private static int report(Exception e, CommandLine commandLine, ParseResult parseResult) {
     switch (e) {
-      // Java's messages for these give only the file name.
-      case NoSuchFileException f ->
-          commandLine.getErr().println("dip: " + f.getFile() + ": no such file or folder");
-      case AccessDeniedException f ->
-          commandLine.getErr().println("dip: " + f.getFile() + ": access is denied");
-      case IOException _,
-          IllegalArgumentException _,
-          IllegalStateException _,
-          ReasonerFailureException _ ->
+      case IOException _, CommandFailedException _, ReasonerFailureException _ ->
           commandLine.getErr().println("dip: " + e.getMessage());
       default -> e.printStackTrace(commandLine.getErr());
     }

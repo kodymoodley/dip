@@ -27,8 +27,9 @@ import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
 /// given, for example one saved with [SavedRanking]. An inconsistent knowledge base would
 /// make every question hold, so questions about one throw instead; call [#isConsistent] first.
 ///
-/// Each instance holds an OWL reasoner, so close it when it is no longer needed. Not
-/// thread-safe, because OWL reasoners in general are not. Confine each instance to one thread.
+/// Each instance holds an OWL reasoner, so close it when it is no longer needed. After that,
+/// every question throws `IllegalStateException`. Not thread-safe, because OWL reasoners in
+/// general are not. Confine each instance to one thread.
 public final class DefeasibleReasoner implements AutoCloseable {
 
   private final KnowledgeBase knowledgeBase;
@@ -41,26 +42,41 @@ public final class DefeasibleReasoner implements AutoCloseable {
   /// The extensions of each closure, worked out when first needed.
   private final Map<Closure, List<Set<OWLAxiom>>> extensions = new EnumMap<>(Closure.class);
 
+  private boolean closed;
+
+  /// Only stores its arguments, so it cannot fail after the OWL reasoner of `ranked` exists.
   private DefeasibleReasoner(
-      KnowledgeBase knowledgeBase, CheckedReasonerFactory factory, RankedKnowledgeBase ranked) {
+      KnowledgeBase knowledgeBase,
+      CheckedReasonerFactory factory,
+      Set<OWLNamedIndividual> individuals,
+      RankedKnowledgeBase ranked) {
     this.knowledgeBase = knowledgeBase;
     this.factory = factory;
+    this.individuals = individuals;
     this.ranked = ranked;
-    this.individuals = Set.copyOf(Extensions.individualsOf(knowledgeBase.assertions()));
   }
 
   /// A reasoner that computes the ranking of the knowledge base now.
   private static DefeasibleReasoner getReasonerForComputingRanking(
       KnowledgeBase knowledgeBase, CheckedReasonerFactory factory) {
+    Set<OWLNamedIndividual> individuals = individualsOf(knowledgeBase);
     return new DefeasibleReasoner(
-        knowledgeBase, factory, RankedKnowledgeBase.of(knowledgeBase, factory));
+        knowledgeBase, factory, individuals, RankedKnowledgeBase.of(knowledgeBase, factory));
   }
 
   /// A reasoner that uses a ranking computed before.
   private static DefeasibleReasoner withRanking(
       KnowledgeBase knowledgeBase, Ranking ranking, CheckedReasonerFactory factory) {
+    Set<OWLNamedIndividual> individuals = individualsOf(knowledgeBase);
     return new DefeasibleReasoner(
-        knowledgeBase, factory, RankedKnowledgeBase.of(knowledgeBase, ranking, factory));
+        knowledgeBase,
+        factory,
+        individuals,
+        RankedKnowledgeBase.of(knowledgeBase, ranking, factory));
+  }
+
+  private static Set<OWLNamedIndividual> individualsOf(KnowledgeBase knowledgeBase) {
+    return Set.copyOf(Extensions.individualsOf(knowledgeBase.assertions()));
   }
 
   /// A reasoner for the knowledge base that uses HermiT for classical checks.
@@ -93,6 +109,10 @@ public final class DefeasibleReasoner implements AutoCloseable {
   /// A reasoner for the knowledge base with a ranking computed before, for example one read by
   /// [SavedRanking#load], so that the knowledge base is not ranked again. Uses HermiT.
   ///
+  /// The ranks themselves are not checked, only that the ranking has the defaults and strict
+  /// axioms of the knowledge base. A ranking that was not computed for this knowledge base, by
+  /// [#ranking] or [SavedRanking], gives wrong answers.
+  ///
   /// @param knowledgeBase the knowledge base
   /// @param ranking its ranking
   /// @return the reasoner
@@ -107,7 +127,8 @@ public final class DefeasibleReasoner implements AutoCloseable {
   }
 
   /// A reasoner for the knowledge base with a ranking computed before, using the given OWL
-  /// reasoner for classical checks.
+  /// reasoner for classical checks. As for [#of(KnowledgeBase, Ranking)], the ranks themselves
+  /// are not checked.
   ///
   /// @param knowledgeBase the knowledge base
   /// @param ranking its ranking
@@ -130,7 +151,9 @@ public final class DefeasibleReasoner implements AutoCloseable {
   /// help find out why.
   ///
   /// @return the ranking
+  /// @throws IllegalStateException if the reasoner is closed
   public Ranking ranking() {
+    requireOpen();
     return ranked.ranking();
   }
 
@@ -138,7 +161,9 @@ public final class DefeasibleReasoner implements AutoCloseable {
   /// questions may only be asked when it is.
   ///
   /// @return true if the knowledge base has a model
+  /// @throws IllegalStateException if the reasoner is closed
   public boolean isConsistent() {
+    requireOpen();
     return ranked.isConsistent();
   }
 
@@ -148,7 +173,7 @@ public final class DefeasibleReasoner implements AutoCloseable {
   /// @return its rank, from 0 to one above the highest rank of a default, or infinite when the
   ///     concept is unsatisfiable
   /// @throws NullPointerException if `concept` is null
-  /// @throws IllegalStateException if the knowledge base is inconsistent
+  /// @throws IllegalStateException if the knowledge base is inconsistent or the reasoner is closed
   /// @throws ReasonerFailureException if the OWL reasoner fails
   public Rank rankOf(OWLClassExpression concept) {
     Objects.requireNonNull(concept, "concept");
@@ -164,7 +189,7 @@ public final class DefeasibleReasoner implements AutoCloseable {
   /// @return true if `sub ⊑ sup` follows from the strict axioms, including those added by the
   ///     ranking
   /// @throws NullPointerException if an argument is null
-  /// @throws IllegalStateException if the knowledge base is inconsistent
+  /// @throws IllegalStateException if the knowledge base is inconsistent or the reasoner is closed
   /// @throws ReasonerFailureException if the OWL reasoner fails
   public boolean entailsSubsumption(OWLClassExpression sub, OWLClassExpression sup) {
     Objects.requireNonNull(sub, "sub");
@@ -184,7 +209,7 @@ public final class DefeasibleReasoner implements AutoCloseable {
   /// @param sup the right side
   /// @return true if the default follows
   /// @throws NullPointerException if an argument is null
-  /// @throws IllegalStateException if the knowledge base is inconsistent
+  /// @throws IllegalStateException if the knowledge base is inconsistent or the reasoner is closed
   /// @throws ReasonerFailureException if the OWL reasoner fails
   public boolean entailsDefault(Closure closure, OWLClassExpression sub, OWLClassExpression sup) {
     Objects.requireNonNull(closure, "closure");
@@ -194,12 +219,14 @@ public final class DefeasibleReasoner implements AutoCloseable {
     if (!ranked.isSatisfiable(sub)) {
       return true;
     }
-    if (closure == Closure.PREFERENTIAL) {
-      return preferential(sub, sup);
-    }
-    Predicate<Collection<Default>> fitsSub = defaults -> ranked.fits(defaults, sub);
-    return DefaultSelection.choices(closure, ranked.ranking(), fitsSub).stream()
-        .allMatch(chosen -> ranked.entailsWithDefaults(chosen, sub, sup));
+    return switch (closure) {
+      case PREFERENTIAL -> preferential(sub, sup);
+      case RATIONAL, BASIC_RELEVANT, MINIMAL_RELEVANT, LEXICOGRAPHIC -> {
+        Predicate<Collection<Default>> fitsSub = defaults -> ranked.fits(defaults, sub);
+        yield DefaultSelection.choices(closure, ranked.ranking(), fitsSub).stream()
+            .allMatch(chosen -> ranked.entailsWithDefaults(chosen, sub, sup));
+      }
+    };
   }
 
   /// Whether the strict assertion `concept(individual)` follows from the strict axioms and the
@@ -210,7 +237,7 @@ public final class DefeasibleReasoner implements AutoCloseable {
   /// @return true if the individual is an instance of the concept in every model of the strict
   ///     axioms, including those added by the ranking, and the assertions
   /// @throws NullPointerException if an argument is null
-  /// @throws IllegalStateException if the knowledge base is inconsistent
+  /// @throws IllegalStateException if the knowledge base is inconsistent or the reasoner is closed
   /// @throws ReasonerFailureException if the OWL reasoner fails
   public boolean entailsInstance(OWLNamedIndividual individual, OWLClassExpression concept) {
     Objects.requireNonNull(individual, "individual");
@@ -223,9 +250,13 @@ public final class DefeasibleReasoner implements AutoCloseable {
   /// `concept(individual)` follows in every extension of the assertions (docs/algorithms.md,
   /// Section 7). This is the usual answer for individuals.
   ///
-  /// An individual not named in the assertions is answered like the concept `owl:Thing`. Each
-  /// question loads an OWL reasoner for each extension. The first question for a closure also
-  /// works out its extensions, which can take long when many individuals are linked by roles.
+  /// An individual not named in the assertions gets its defaults after the named ones. When the
+  /// strict axioms have no nominals, it is answered like the concept `owl:Thing`.
+  ///
+  /// Each question loads an OWL reasoner for each extension. The first question for a closure
+  /// also works out its extensions. That work grows quickly with the number of individuals named
+  /// in the assertions, whether or not they are linked by roles: about twice as long for each
+  /// individual more.
   ///
   /// @param closure the closure to use; not preferential closure
   /// @param individual the individual
@@ -234,7 +265,7 @@ public final class DefeasibleReasoner implements AutoCloseable {
   /// @throws NullPointerException if an argument is null
   /// @throws IllegalArgumentException for [Closure#PREFERENTIAL], which has no procedure for
   ///     individuals
-  /// @throws IllegalStateException if the knowledge base is inconsistent
+  /// @throws IllegalStateException if the knowledge base is inconsistent or the reasoner is closed
   /// @throws ReasonerFailureException if the OWL reasoner fails
   public boolean entailsInstanceInEveryExtension(
       Closure closure, OWLNamedIndividual individual, OWLClassExpression concept) {
@@ -255,7 +286,7 @@ public final class DefeasibleReasoner implements AutoCloseable {
   /// @throws NullPointerException if an argument is null
   /// @throws IllegalArgumentException for [Closure#PREFERENTIAL], which has no procedure for
   ///     individuals
-  /// @throws IllegalStateException if the knowledge base is inconsistent
+  /// @throws IllegalStateException if the knowledge base is inconsistent or the reasoner is closed
   /// @throws ReasonerFailureException if the OWL reasoner fails
   public boolean entailsInstanceInSomeExtension(
       Closure closure, OWLNamedIndividual individual, OWLClassExpression concept) {
@@ -274,7 +305,7 @@ public final class DefeasibleReasoner implements AutoCloseable {
   /// @throws NullPointerException if `closure` is null
   /// @throws IllegalArgumentException for [Closure#PREFERENTIAL], which has no procedure for
   ///     individuals
-  /// @throws IllegalStateException if the knowledge base is inconsistent
+  /// @throws IllegalStateException if the knowledge base is inconsistent or the reasoner is closed
   /// @throws ReasonerFailureException if the OWL reasoner fails
   public List<Set<OWLAxiom>> extensions(Closure closure) {
     Objects.requireNonNull(closure, "closure");
@@ -289,10 +320,14 @@ public final class DefeasibleReasoner implements AutoCloseable {
     return found;
   }
 
-  /// Disposes of the OWL reasoner. This instance must not be used afterwards.
+  /// Disposes of the OWL reasoner. After that, every question throws `IllegalStateException`.
+  /// Closing a closed reasoner does nothing.
   @Override
   public void close() {
-    ranked.close();
+    if (!closed) {
+      closed = true;
+      ranked.close();
+    }
   }
 
   /// The extensions that the answers about the individual come from. For an individual named in
@@ -315,7 +350,7 @@ public final class DefeasibleReasoner implements AutoCloseable {
   }
 
   private static void requireClosureForIndividuals(Closure closure) {
-    if (closure == Closure.PREFERENTIAL) {
+    if (!closure.appliesToIndividuals()) {
       throw new IllegalArgumentException(
           "Preferential closure has no procedure for questions about individuals "
               + "(docs/algorithms.md, Section 10). Use one of the other closures.");
@@ -328,13 +363,20 @@ public final class DefeasibleReasoner implements AutoCloseable {
   private boolean preferential(OWLClassExpression sub, OWLClassExpression sup) {
     List<Default> defaults = new ArrayList<>(knowledgeBase.defaults());
     defaults.add(new Default(sub, Concepts.not(sup)));
-    var extended = new KnowledgeBase(knowledgeBase.strictAxioms(), defaults, Set.of());
+    var extended = KnowledgeBase.of(knowledgeBase.strictAxioms(), defaults, Set.of());
     try (var reranked = RankedKnowledgeBase.of(extended, factory)) {
       return reranked.rankOf(sub) instanceof Rank.Infinite;
     }
   }
 
+  private void requireOpen() {
+    if (closed) {
+      throw new IllegalStateException("The reasoner is closed");
+    }
+  }
+
   private void requireConsistent() {
+    requireOpen();
     if (!ranked.isConsistent()) {
       throw new IllegalStateException(
           "The knowledge base is inconsistent, so every question would hold. "

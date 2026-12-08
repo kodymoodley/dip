@@ -75,7 +75,7 @@ class RankingTest {
 
   @Test
   void aRankingMatchesTheKnowledgeBaseItWasComputedFor() {
-    var kb = new KnowledgeBase(Set.of(sub(cls("A"), cls("B"))), List.of(AB, BC, CD), Set.of());
+    var kb = KnowledgeBase.of(Set.of(sub(cls("A"), cls("B"))), List.of(AB, BC, CD), Set.of());
     var ranking =
         new Ranking(
             Set.of(sub(cls("A"), cls("B")), CD.asSubClassOf()),
@@ -86,19 +86,19 @@ class RankingTest {
 
   @Test
   void aRankingWithOtherDefaultsDoesNotMatch() {
-    var kb = new KnowledgeBase(Set.of(), List.of(AB, BC), Set.of());
+    var kb = KnowledgeBase.of(Set.of(), List.of(AB, BC), Set.of());
     assertThat(new Ranking(Set.of(), List.of(List.of(AB)), List.of()).matches(kb)).isFalse();
   }
 
   @Test
   void aRankingWithOtherStrictAxiomsDoesNotMatch() {
-    var kb = new KnowledgeBase(Set.of(sub(cls("A"), cls("B"))), List.of(BC), Set.of());
+    var kb = KnowledgeBase.of(Set.of(sub(cls("A"), cls("B"))), List.of(BC), Set.of());
     assertThat(new Ranking(Set.of(), List.of(List.of(BC)), List.of()).matches(kb)).isFalse();
   }
 
   @Test
   void aRankingWithoutTheStrictFormOfAnInfiniteDefaultDoesNotMatch() {
-    var kb = new KnowledgeBase(Set.of(), List.of(AB), Set.of());
+    var kb = KnowledgeBase.of(Set.of(), List.of(AB), Set.of());
     assertThat(new Ranking(Set.of(), List.of(), List.of(AB)).matches(kb)).isFalse();
   }
 }

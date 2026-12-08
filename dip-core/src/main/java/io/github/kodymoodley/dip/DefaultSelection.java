@@ -124,7 +124,9 @@ final class DefaultSelection {
   /// requirement that the empty set fits rules out (docs/algorithms.md, Section 6.6).
   private static List<Default> keptByRelevantLoop(Ranking ranking, List<Set<Default>> conflicts) {
     Set<Default> relevant = new HashSet<>();
-    conflicts.forEach(relevant::addAll);
+    for (Set<Default> conflict : conflicts) {
+      relevant.addAll(conflict);
+    }
     List<Default> kept = new ArrayList<>(ranking.fromRank(0));
     Set<Default> removed = new HashSet<>();
     for (int i = 0;

@@ -12,8 +12,13 @@ final class Table {
 
   private Table() {}
 
-  /// Prints the rows. A row may have fewer cells than the others.
+  /// Prints the rows, which all have the same number of cells.
+  ///
+  /// @throws IllegalArgumentException if the rows have different numbers of cells
   static void print(PrintWriter out, List<List<String>> rows) {
+    if (rows.stream().map(List::size).distinct().count() > 1) {
+      throw new IllegalArgumentException("Rows with different numbers of cells: " + rows);
+    }
     List<Integer> widths = new ArrayList<>();
     for (List<String> row : rows) {
       for (int i = 0; i < row.size(); i++) {

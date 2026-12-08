@@ -52,7 +52,9 @@ public final class CaseRunner {
     CaseRunner runner = new CaseRunner(true);
     runner.runFolder(Path.of(args[0]), Set.copyOf(List.of(args).subList(1, args.length)));
     System.out.printf("%n%d checks, %d failed%n", runner.checks, runner.failures.size());
-    runner.failures.forEach(f -> System.out.println("FAIL " + f));
+    for (String failure : runner.failures) {
+      System.out.println("FAIL " + failure);
+    }
     System.exit(runner.failures.isEmpty() ? 0 : 1);
   }
 
@@ -96,15 +98,13 @@ public final class CaseRunner {
       if (testCase.has("ranking")) {
         checkRanking(id, testCase.get("ranking"), reasoner, parser, df);
       }
-      testCase
-          .path("conceptRanks")
-          .properties()
-          .forEach(e ->
-              check(
-                  id,
-                  "rank of " + e.getKey(),
-                  e.getValue().asText(),
-                  describe(reasoner.conceptRank(parser.concept(e.getKey())))));
+      for (Map.Entry<String, JsonNode> e : testCase.path("conceptRanks").properties()) {
+        check(
+            id,
+            "rank of " + e.getKey(),
+            e.getValue().asText(),
+            describe(reasoner.conceptRank(parser.concept(e.getKey()))));
+      }
       for (JsonNode entailment : testCase.path("entailments")) {
         checkEntailment(id, entailment, reasoner, parser);
         checkAsIndividual(id, entailment, reasoner, parser);
@@ -125,7 +125,9 @@ public final class CaseRunner {
       ManchesterParser parser,
       OWLDataFactory df) {
     List<Set<OWLAxiom>> expectedRanks = new ArrayList<>();
-    expected.get("ranks").forEach(rank -> expectedRanks.add(parser.subClassAxioms(rank)));
+    for (JsonNode rank : expected.get("ranks")) {
+      expectedRanks.add(parser.subClassAxioms(rank));
+    }
     List<Set<OWLAxiom>> actualRanks =
         reasoner.ranking().ranks().stream().map(rank -> axioms(rank, df)).toList();
     check(id, "ranks", expectedRanks, actualRanks);
@@ -186,22 +188,26 @@ public final class CaseRunner {
   private void checkAbox(
       String id, JsonNode abox, ReferenceReasoner reasoner, ManchesterParser parser) {
     Map<String, Set<Set<OWLAxiom>>> extensions = new LinkedHashMap<>();
-    ABOX_CLOSURES.forEach(
-        name -> extensions.put(name, reasoner.extensions(ReferenceReasoner.aboxClosure(name))));
+    for (String name : ABOX_CLOSURES) {
+      extensions.put(name, reasoner.extensions(ReferenceReasoner.aboxClosure(name)));
+    }
     checkNames(id, "extensions", abox.get("extensions"), ABOX_CLOSURES);
-    extensions.forEach((name, found) ->
-        check(
-            id,
-            "number of extensions [" + name + "]",
-            abox.get("extensions").path(name).asInt(),
-            found.size()));
+    for (Map.Entry<String, Set<Set<OWLAxiom>>> e : extensions.entrySet()) {
+      check(
+          id,
+          "number of extensions [" + e.getKey() + "]",
+          abox.get("extensions").path(e.getKey()).asInt(),
+          e.getValue().size());
+    }
     for (JsonNode instance : abox.get("instances")) {
       OWLNamedIndividual individual = parser.individual(instance.get("individual").asText());
       OWLClassExpression concept = parser.concept(instance.get("class").asText());
       String label = instance.get("individual").asText() + " : " + instance.get("class").asText();
       checkNames(id, label + " inEvery", instance.get("inEvery"), ABOX_CLOSURES);
       checkNames(id, label + " inSome", instance.get("inSome"), ABOX_CLOSURES);
-      extensions.forEach((name, found) -> {
+      for (Map.Entry<String, Set<Set<OWLAxiom>>> entry : extensions.entrySet()) {
+        String name = entry.getKey();
+        Set<Set<OWLAxiom>> found = entry.getValue();
         boolean every = instance.get("inEvery").path(name).asBoolean();
         boolean some = instance.get("inSome").path(name).asBoolean();
         check(
@@ -219,7 +225,7 @@ public final class CaseRunner {
             label + " expected: in every extension implies in some [" + name + "]",
             true,
             !every || some);
-      });
+      }
     }
   }
 
@@ -241,13 +247,14 @@ public final class CaseRunner {
     OWLDataFactory df = parser.dataFactory();
     OWLNamedIndividual x = df.getOWLNamedIndividual(IRI.create("urn:dip:test:x"));
     ReferenceReasoner single = reasoner.withAbox(Set.of(df.getOWLClassAssertionAxiom(sub, x)));
-    ABOX_CLOSURES.forEach(name ->
-        check(
-            id,
-            "'" + query + "' for an individual [" + name + "]",
-            entailment.get("expected").path(name).asBoolean(),
-            single.extensions(ReferenceReasoner.aboxClosure(name)).stream()
-                .allMatch(e -> single.instanceIn(e, x, sup))));
+    for (String name : ABOX_CLOSURES) {
+      check(
+          id,
+          "'" + query + "' for an individual [" + name + "]",
+          entailment.get("expected").path(name).asBoolean(),
+          single.extensions(ReferenceReasoner.aboxClosure(name)).stream()
+              .allMatch(e -> single.instanceIn(e, x, sup)));
+    }
   }
 
   private void checkNames(String id, String what, JsonNode object, List<String> names) {
@@ -260,7 +267,9 @@ public final class CaseRunner {
 
   private static Set<OWLAxiom> axioms(List<Default> defaults, OWLDataFactory df) {
     Set<OWLAxiom> result = new HashSet<>();
-    defaults.forEach(d -> result.add(d.asSubClassOf(df)));
+    for (Default d : defaults) {
+      result.add(d.asSubClassOf(df));
+    }
     return result;
   }
 

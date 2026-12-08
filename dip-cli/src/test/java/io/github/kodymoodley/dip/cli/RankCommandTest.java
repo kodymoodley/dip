@@ -94,14 +94,49 @@ class RankCommandTest {
     assertThat(result.err()).startsWith("dip: Cannot read the ontology file ");
   }
 
-  /// OWLAPI's OBO parser accepts a functional syntax file that was cut off halfway.
+  /// The file name ends in .ofn, so only the functional syntax parser reads it, and it says
+  /// where the mistake is.
+  @Test
+  void aMistakeInAFileWhoseNameGivesItsFormatIsReportedWithItsPlace() throws IOException {
+    Path cutOff = Files.writeString(folder.resolve("cut-off.ofn"), cutOffPenguins());
+    var result = Dip.run("rank", cutOff.toString());
+    assertThat(result.status()).isEqualTo(1);
+    assertThat(result.err())
+        .contains("as OWL Functional Syntax, which its file name suggests (line ");
+  }
+
+  /// OWLAPI's OBO parser accepts a functional syntax file that was cut off halfway. A name
+  /// ending in .owl does not say which format the file is in, so every parser is tried.
   @Test
   void aFileThatOnlyTheOboParserReadsIsRefusedUnlessItIsAnOboFile() throws IOException {
-    String whole = Files.readString(Dip.ontology(folder, "penguins.ofn", Dip.PENGUINS));
-    Path cutOff = Files.writeString(folder.resolve("cut-off.ofn"), whole.substring(0, 150));
+    Path cutOff = Files.writeString(folder.resolve("cut-off.owl"), cutOffPenguins());
     var result = Dip.run("rank", cutOff.toString());
     assertThat(result.status()).isEqualTo(1);
     assertThat(result.err()).contains("only the OBO parser accepts it");
+  }
+
+  @Test
+  void aMissingImportIsReportedInOneLine() {
+    Path importing =
+        Dip.ontology(
+            folder, "importing.ofn", "Import(<file:/no/such/folder/other.ofn>)\n" + Dip.PENGUINS);
+    var result = Dip.run("rank", importing.toString());
+    assertThat(result.status()).isEqualTo(1);
+    assertThat(result.err())
+        .startsWith("dip: Cannot load file:/no/such/folder/other.ofn, which ")
+        .doesNotContain("\tat ");
+  }
+
+  @Test
+  void aFolderIsNotAnOntologyFile() {
+    var result = Dip.run("rank", folder.toString());
+    assertThat(result.status()).isEqualTo(1);
+    assertThat(result.err()).endsWith("it is a folder\n");
+  }
+
+  private String cutOffPenguins() throws IOException {
+    String whole = Files.readString(Dip.ontology(folder, "penguins.ofn", Dip.PENGUINS));
+    return whole.substring(0, 150);
   }
 
   @Test
@@ -122,7 +157,7 @@ class RankCommandTest {
 
   @Test
   void aFileWithNoAxiomsIsRefused() throws IOException {
-    Path empty = Files.writeString(folder.resolve("empty.ttl"), "");
+    Path empty = Files.writeString(folder.resolve("empty.owl"), "");
     var result = Dip.run("rank", empty.toString());
     assertThat(result.status()).isEqualTo(1);
     assertThat(result.err()).contains("has no axioms");

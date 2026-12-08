@@ -40,7 +40,7 @@ final class RankedKnowledgeBase implements AutoCloseable {
     Objects.requireNonNull(knowledgeBase, "knowledgeBase");
     Objects.requireNonNull(factory, "factory");
     Set<OWLAxiom> strictAxioms = new LinkedHashSet<>(knowledgeBase.strictAxioms());
-    List<Default> remaining = knowledgeBase.defaults();
+    List<Default> remaining = List.copyOf(knowledgeBase.defaults());
     List<Default> infiniteRank = new ArrayList<>();
     EntailmentChecker checker = EntailmentChecker.of(factory, strictAxioms);
     // The checker is closed on every way out except a normal return, which hands it over. A
@@ -60,7 +60,7 @@ final class RankedKnowledgeBase implements AutoCloseable {
                   Ordered.intersection(knowledgeBase.defaults(), infiniteRank));
           var ranked =
               new RankedKnowledgeBase(
-                  ranking, checker, isConsistent(checker, knowledgeBase.assertions()));
+                  ranking, checker, knowledgeBaseIsConsistent(checker, knowledgeBase.assertions()));
           handedOver = true;
           return ranked;
         }
@@ -68,9 +68,11 @@ final class RankedKnowledgeBase implements AutoCloseable {
         List<OWLAxiom> added =
             totallyExceptional.stream().<OWLAxiom>map(Default::asSubClassOf).toList();
         strictAxioms.addAll(added);
-        EntailmentChecker next = checker.with(added);
-        checker.close();
-        checker = next;
+        // The new checker becomes current before the old one is closed, so that the finally
+        // block closes the right one whichever step fails.
+        EntailmentChecker previous = checker;
+        checker = checker.with(added);
+        previous.close();
         remaining = Ordered.without(remaining, totallyExceptional);
       }
     } finally {
@@ -100,7 +102,7 @@ final class RankedKnowledgeBase implements AutoCloseable {
     try {
       var ranked =
           new RankedKnowledgeBase(
-              ranking, checker, isConsistent(checker, knowledgeBase.assertions()));
+              ranking, checker, knowledgeBaseIsConsistent(checker, knowledgeBase.assertions()));
       handedOver = true;
       return ranked;
     } finally {
@@ -179,7 +181,9 @@ final class RankedKnowledgeBase implements AutoCloseable {
   boolean entailsInstance(
       Collection<OWLAxiom> assertions, OWLNamedIndividual individual, OWLClassExpression concept) {
     List<OWLAxiom> withDenial = new ArrayList<>(assertions);
-    withDenial.add(Concepts.factory().getOWLClassAssertionAxiom(Concepts.not(concept), individual));
+    withDenial.add(
+        Concepts.factory()
+            .getOWLClassAssertionAxiom(Concepts.simplified(Concepts.not(concept)), individual));
     return !isConsistentWith(withDenial);
   }
 
@@ -226,13 +230,15 @@ final class RankedKnowledgeBase implements AutoCloseable {
     return ranks;
   }
 
-  private static boolean isConsistent(EntailmentChecker strictChecker, Set<OWLAxiom> assertions) {
-    if (!strictChecker.isConsistent() || assertions.isEmpty()) {
-      return strictChecker.isConsistent();
-    }
-    return isConsistentWith(strictChecker, assertions);
+  /// Whether the knowledge base is consistent: T* is, and so is T* with the assertions
+  /// (docs/algorithms.md, Section 5).
+  private static boolean knowledgeBaseIsConsistent(
+      EntailmentChecker strictChecker, Set<OWLAxiom> assertions) {
+    return strictChecker.isConsistent()
+        && (assertions.isEmpty() || isConsistentWith(strictChecker, assertions));
   }
 
+  /// Whether T*, which `strictChecker` holds, is consistent together with the axioms.
   private static boolean isConsistentWith(
       EntailmentChecker strictChecker, Collection<? extends OWLAxiom> axioms) {
     try (var withAxioms = strictChecker.with(axioms)) {

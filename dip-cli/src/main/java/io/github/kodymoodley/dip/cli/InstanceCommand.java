@@ -23,9 +23,12 @@ import picocli.CommandLine.Spec;
     description = {
       "Answers whether an individual is an instance of a class: strictly, and presumably in"
           + " each closure except preferential closure, which has no procedure for individuals.",
+      "Names can be written as short names, as prefixed names such as a:tweety, or as full IRIs"
+          + " in angle brackets.",
       "The defaults give each individual in turn what holds for it. When individuals are linked"
           + " by roles, the order matters and there can be several outcomes, called extensions."
-          + " The usual answer is the one that holds in every extension."
+          + " The usual answer is the one that holds in every extension. The work grows quickly"
+          + " with the number of individuals, about doubling with each one more."
     })
 final class InstanceCommand implements Callable<Integer> {
 
@@ -35,7 +38,9 @@ final class InstanceCommand implements Callable<Integer> {
   @Parameters(
       index = "1",
       paramLabel = "INDIVIDUAL",
-      description = "The short name of an individual of the ontology.")
+      description =
+          "An individual of the ontology: its short name, a prefixed name such as a:tweety, or"
+              + " its full IRI in angle brackets.")
   private String individualName;
 
   @Parameters(
@@ -48,11 +53,15 @@ final class InstanceCommand implements Callable<Integer> {
 
   @Override
   public Integer call() throws IOException {
-    if (closures.named(Closure.PREFERENTIAL)) {
-      throw new ParameterException(
-          spec.commandLine(),
-          "Preferential closure has no procedure for questions about individuals;"
-              + " choose another closure");
+    for (Closure closure : Closure.values()) {
+      if (!closure.appliesToIndividuals() && closures.named(closure)) {
+        throw new ParameterException(
+            spec.commandLine(),
+            "The "
+                + ClosureNames.label(closure)
+                + " closure has no procedure for questions about individuals;"
+                + " choose another closure");
+      }
     }
     KnowledgeBaseOptions.Input input = options.read();
     OWLNamedIndividual individual = input.syntax().individual(individualName);
@@ -63,7 +72,12 @@ final class InstanceCommand implements Callable<Integer> {
       rows.add(List.of("", "in every extension", "in some extension"));
       String strict = Table.yesOrNo(reasoner.entailsInstance(individual, concept));
       rows.add(List.of("strict", strict, strict));
-      EnumSet<Closure> forIndividuals = EnumSet.complementOf(EnumSet.of(Closure.PREFERENTIAL));
+      EnumSet<Closure> forIndividuals = EnumSet.noneOf(Closure.class);
+      for (Closure closure : Closure.values()) {
+        if (closure.appliesToIndividuals()) {
+          forIndividuals.add(closure);
+        }
+      }
       for (Closure closure : closures.chosen(forIndividuals)) {
         rows.add(answers(reasoner, closure, individual, concept));
       }

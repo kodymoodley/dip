@@ -2,7 +2,6 @@ package io.github.kodymoodley.dip;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
@@ -24,7 +23,8 @@ import org.semanticweb.owlapi.model.OWLClassExpression;
 /// Relevant closure can fail Or, CM and RM; the test cases `relevant-fails-or` and
 /// `relevant-fails-cm-rm` show it. Cut is not checked for relevant closure because RelC does
 /// not claim it. A property whose premises never held would pass without testing anything, so
-/// the test also requires that each property's premises held at least once.
+/// the test also requires that, in each closure, the premises of each of its properties held at
+/// least once.
 class KlmPropertiesTest {
 
   private static final int KNOWLEDGE_BASES = 30;
@@ -64,16 +64,19 @@ class KlmPropertiesTest {
     }
   }
 
+  /// A closure together with one of the properties it should have.
+  private record ClosureProperty(Closure closure, Property property) {}
+
   @Test
   void eachClosureHasItsKlmProperties() {
     var softly = new SoftAssertions();
-    Map<Property, Integer> premisesHeld = new EnumMap<>(Property.class);
+    Map<ClosureProperty, Integer> premisesHeld = new HashMap<>();
     forEachQuestion((answers, question, seed) -> {
       for (Closure closure : Closure.values()) {
         for (Property property : propertiesOf(closure)) {
           Optional<Boolean> conclusion = check(property, closure, question, answers);
           if (conclusion.isPresent()) {
-            premisesHeld.merge(property, 1, Integer::sum);
+            premisesHeld.merge(new ClosureProperty(closure, property), 1, Integer::sum);
             softly
                 .assertThat(conclusion.orElseThrow())
                 .as("%s in %s, seed %d, %s", property, closure, seed, question)
@@ -83,10 +86,12 @@ class KlmPropertiesTest {
       }
     });
     softly.assertAll();
-    for (Property property : Property.values()) {
-      assertThat(premisesHeld.getOrDefault(property, 0))
-          .as("number of times the premises of %s held", property)
-          .isPositive();
+    for (Closure closure : Closure.values()) {
+      for (Property property : propertiesOf(closure)) {
+        assertThat(premisesHeld.getOrDefault(new ClosureProperty(closure, property), 0))
+            .as("number of times the premises of %s held in %s", property, closure)
+            .isPositive();
+      }
     }
   }
 

@@ -56,7 +56,10 @@ class RankingFileTest {
     var result = entails(changed);
     assertThat(result.status()).isZero();
     assertThat(result.err())
-        .contains("the ontology has changed since the ranking in " + rankingFile)
+        .contains(
+            "not using the ranking in "
+                + rankingFile
+                + ": The ranking was saved for a different knowledge base")
         .contains("saved the ranking to " + rankingFile);
     assertThat(Files.readString(rankingFile)).isNotEqualTo(saved);
   }
@@ -72,11 +75,14 @@ class RankingFileTest {
   }
 
   @Test
-  void aRankingFileThatCannotBeReadIsLeftUnchanged() throws IOException {
+  void aRankingFileThatCannotBeReadIsLeftUnchangedAndSaysWhy() throws IOException {
     Files.writeString(rankingFile, "not an ontology");
     var result = entails(penguins);
     assertThat(result.status()).isEqualTo(1);
     assertThat(Files.readString(rankingFile)).isEqualTo("not an ontology");
+    assertThat(result.err())
+        .contains("it is not an ontology in OWL functional syntax")
+        .doesNotContain("Stack trace");
   }
 
   @Test

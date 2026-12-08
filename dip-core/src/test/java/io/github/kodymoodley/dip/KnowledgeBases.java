@@ -25,7 +25,7 @@ final class KnowledgeBases {
   /// does `C ⊑~ ∃r.A` get infinite rank too, in the second pass. So the defaults of infinite rank
   /// are found in an order different from that of the knowledge base.
   static final KnowledgeBase INFINITE_IN_TWO_PASSES =
-      new KnowledgeBase(
+      KnowledgeBase.of(
           Set.of(),
           List.of(
               new Default(cls("C"), Owl.some(Owl.property("r"), cls("A"))),

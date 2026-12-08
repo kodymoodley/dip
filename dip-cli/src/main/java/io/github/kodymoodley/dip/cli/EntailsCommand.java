@@ -20,7 +20,8 @@ import picocli.CommandLine.Spec;
     description = {
       "Answers whether a question about two classes follows from the ontology: strictly, and"
           + " for typical instances in each closure.",
-      "Write the question as Protégé writes axioms, with the short names of the ontology:"
+      "Write the question as Protégé writes axioms, with the names of the ontology (short names,"
+          + " prefixed names such as a:Bird, or full IRIs in angle brackets):"
           + " 'Penguin SubClassOf not Flies' asks whether typical penguins do not fly,"
           + " 'A EquivalentTo B' whether typical instances of A and of B are the same, and"
           + " 'A DisjointWith B' whether no typical instance of A or of B is in both."

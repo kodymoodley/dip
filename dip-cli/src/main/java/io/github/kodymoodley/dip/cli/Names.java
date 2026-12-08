@@ -5,9 +5,11 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.semanticweb.owlapi.expression.OWLEntityChecker;
+import org.semanticweb.owlapi.manchestersyntax.parser.ManchesterOWLSyntax;
 import org.semanticweb.owlapi.model.EntityType;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAnnotationProperty;
@@ -29,7 +31,7 @@ import org.semanticweb.owlapi.vocab.OWL2Datatype;
 /// writes them. An entity can be written three ways:
 ///
 /// - its short name, such as `Bird`, the last part of its IRI, when no other entity of the same
-///   kind has that short name;
+///   kind has that short name and the short name can be read back in Manchester syntax;
 /// - a prefixed name, such as `a:Bird`, with a prefix that the ontology file declares;
 /// - its full IRI in angle brackets, such as `<http://example.org/a#Bird>`.
 ///
@@ -39,6 +41,8 @@ import org.semanticweb.owlapi.vocab.OWL2Datatype;
 ///
 /// Not thread-safe, because OWLAPI's parser, which uses it, is not.
 final class Names implements OWLEntityChecker, ShortFormProvider {
+
+  private static final Pattern READABLE = Pattern.compile("[\\p{L}_][\\p{L}\\p{N}_.\\-]*");
 
   private final SimpleShortFormProvider simple = new SimpleShortFormProvider();
   private final OWLDataFactory df;
@@ -51,7 +55,9 @@ final class Names implements OWLEntityChecker, ShortFormProvider {
   Names(OWLOntology ontology) {
     df = ontology.getOWLOntologyManager().getOWLDataFactory();
     for (OWLOntology o : ontology.importsClosure().toList()) {
-      o.signature().forEach(this::add);
+      for (OWLEntity entity : o.signature().toList()) {
+        add(entity);
+      }
       addPrefixes(o.getOWLOntologyManager().getOntologyFormat(o));
     }
     add(df.getOWLThing());
@@ -93,7 +99,9 @@ final class Names implements OWLEntityChecker, ShortFormProvider {
   @Override
   public String getShortForm(OWLEntity entity) {
     String shortName = simple.getShortForm(entity);
-    if (ofKind(byShortName.getOrDefault(shortName, Set.of()), entity.getEntityType()).size() <= 1) {
+    boolean unique =
+        ofKind(byShortName.getOrDefault(shortName, Set.of()), entity.getEntityType()).size() <= 1;
+    if (unique && canBeRead(shortName)) {
       return shortName;
     }
     String prefixed = prefixes.getPrefixIRI(entity.getIRI());
@@ -102,7 +110,7 @@ final class Names implements OWLEntityChecker, ShortFormProvider {
 
   /// The entity of the given kind with this name, or null if there is none.
   ///
-  /// @throws IllegalArgumentException if the name is a short name that more than one entity of
+  /// @throws CommandFailedException if the name is a short name that more than one entity of
   ///     this kind has
   private <T extends OWLEntity> @Nullable T find(String name, EntityType<T> kind) {
     if (name.startsWith("<") && name.endsWith(">")) {
@@ -114,7 +122,7 @@ final class Names implements OWLEntityChecker, ShortFormProvider {
     }
     Set<OWLEntity> matches = ofKind(byShortName.getOrDefault(name, Set.of()), kind);
     if (matches.size() > 1) {
-      throw new IllegalArgumentException(
+      throw new CommandFailedException(
           "The name "
               + name
               + " belongs to more than one "
@@ -124,6 +132,13 @@ final class Names implements OWLEntityChecker, ShortFormProvider {
               + ". Write one of these instead.");
     }
     return matches.isEmpty() ? null : df.getOWLEntity(kind, matches.iterator().next().getIRI());
+  }
+
+  /// Whether the short name can be read back as a name in Manchester syntax: letters, digits,
+  /// `_`, `-` and `.`, starting with a letter or `_`, and not a keyword such as `and` or `some`.
+  /// A short name such as `Wing_(bird)` or `1` cannot, and is written another way.
+  private static boolean canBeRead(String shortName) {
+    return READABLE.matcher(shortName).matches() && ManchesterOWLSyntax.parse(shortName) == null;
   }
 
   /// The entity if it is in the ontology or built into OWL, otherwise null.
@@ -149,13 +164,11 @@ final class Names implements OWLEntityChecker, ShortFormProvider {
     if (format == null || !format.isPrefixOWLDocumentFormat()) {
       return;
     }
-    format
-        .asPrefixOWLDocumentFormat()
-        .getPrefixName2PrefixMap()
-        .forEach((name, prefix) -> {
-          if (!prefixes.containsPrefixMapping(name)) {
-            prefixes.setPrefix(name, prefix);
-          }
-        });
+    for (Map.Entry<String, String> prefix :
+        format.asPrefixOWLDocumentFormat().getPrefixName2PrefixMap().entrySet()) {
+      if (!prefixes.containsPrefixMapping(prefix.getKey())) {
+        prefixes.setPrefix(prefix.getKey(), prefix.getValue());
+      }
+    }
   }
 }

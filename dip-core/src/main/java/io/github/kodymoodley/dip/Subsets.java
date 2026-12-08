@@ -23,22 +23,25 @@ final class Subsets {
     if (size < 0) {
       throw new IllegalArgumentException("A subset cannot have a negative size: " + size);
     }
-    List<List<T>> result = new ArrayList<>();
-    addSubsets(items, size, 0, new ArrayList<>(), result);
-    return result;
+    var subsets = new SubsetsOfSize<>(items, size, new ArrayList<>());
+    subsets.addCompletions(0, new ArrayList<>());
+    return subsets.result();
   }
 
-  /// Adds every way to complete `chosen` to `size` elements with items from `start` on.
-  private static <T> void addSubsets(
-      List<T> items, int size, int start, List<T> chosen, List<List<T>> result) {
-    if (chosen.size() == size) {
-      result.add(List.copyOf(chosen));
-      return;
-    }
-    for (int i = start; i <= items.size() - (size - chosen.size()); i++) {
-      chosen.add(items.get(i));
-      addSubsets(items, size, i + 1, chosen, result);
-      chosen.removeLast();
+  /// The subsets of `size` elements of `items`, collected in `result`.
+  private record SubsetsOfSize<T>(List<T> items, int size, List<List<T>> result) {
+
+    /// Adds every way to complete `chosen` to `size` elements with items from `start` on.
+    void addCompletions(int start, List<T> chosen) {
+      if (chosen.size() == size) {
+        result.add(List.copyOf(chosen));
+        return;
+      }
+      for (int i = start; i <= items.size() - (size - chosen.size()); i++) {
+        chosen.add(items.get(i));
+        addCompletions(i + 1, chosen);
+        chosen.removeLast();
+      }
     }
   }
 }

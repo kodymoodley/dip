@@ -77,4 +77,29 @@ class NamesTest {
     assertThat(Dip.run("instance", ontology.toString(), "b:tweety", "Flies").out())
         .startsWith("b:tweety Type Flies\n");
   }
+
+  /// A short name that Manchester syntax cannot read, such as `Wing_(bird)`, is written as a
+  /// prefixed name or a full IRI, so the output can be typed back in.
+  @Test
+  void aShortNameThatCannotBeTypedBackIsWrittenAnotherWay() throws IOException {
+    Path odd =
+        Files.writeString(
+            folder.resolve("odd.ofn"),
+            """
+            Prefix(:=<urn:test#>)
+            Prefix(w:=<urn:wiki/>)
+            Prefix(dip:=<http://cair.org.za/>)
+            Ontology(<urn:test>
+            SubClassOf(Annotation(dip:defeasible "true") :Bird <urn:wiki/Wing_(bird)>)
+            SubClassOf(Annotation(dip:defeasible "true") :Bird <urn:other#and>)
+            )
+            """);
+    String out = Dip.run("rank", odd.toString()).out();
+    assertThat(out).contains("Bird SubClassOf <urn:wiki/Wing_(bird)>");
+    assertThat(out).contains("Bird SubClassOf <urn:other#and>");
+    var typedBack =
+        Dip.run(
+            "entails", odd.toString(), "Bird SubClassOf <urn:wiki/Wing_(bird)>", "-c", "rational");
+    assertThat(typedBack.out()).contains("rational  yes");
+  }
 }

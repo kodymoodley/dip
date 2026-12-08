@@ -22,6 +22,9 @@ class ReferenceComparisonTest {
   /// the individuals and every subset of the defaults for each one.
   private static final int KNOWLEDGE_BASES_WITH_ASSERTIONS = 40;
 
+  /// An individual that no random knowledge base names.
+  private static final OWLNamedIndividual NOT_NAMED = Owl.individual("notNamed");
+
   static IntStream seeds() {
     return IntStream.range(0, KNOWLEDGE_BASES);
   }
@@ -99,6 +102,12 @@ class ReferenceComparisonTest {
                 .assertThat(reasoner.entailsInstanceInSomeExtension(closure, individual, concept))
                 .as("%s : %s in some extension in %s", individual, concept, closure)
                 .isEqualTo(reference.entailsInstanceInSomeExtension(name, individual, concept));
+            // The random knowledge bases have no nominals, so an individual that the assertions
+            // do not name is answered like owl:Thing (docs/algorithms.md, Section 7).
+            softly
+                .assertThat(reasoner.entailsInstanceInEveryExtension(closure, NOT_NAMED, concept))
+                .as("%s : %s in every extension in %s", NOT_NAMED, concept, closure)
+                .isEqualTo(reference.entailsDefault(name, Owl.THING, concept));
           }
         }
       }

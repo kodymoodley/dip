@@ -1,6 +1,7 @@
 package io.github.kodymoodley.dip.reference;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -137,7 +138,9 @@ final class ReferenceReasoner {
         return new Ranking(strict, ranks, infinite);
       }
       infinite.addAll(fixedPoint);
-      fixedPoint.forEach(d -> strict.add(d.asSubClassOf(df)));
+      for (Default d : fixedPoint) {
+        strict.add(d.asSubClassOf(df));
+      }
       remaining.removeAll(fixedPoint);
     }
   }
@@ -249,31 +252,50 @@ final class ReferenceReasoner {
         .allMatch(basis -> follows(basis, sub, sup));
   }
 
-  /// The subsets of the defaults that fit and are maximal in the lexicographic order, where
-  /// the count of rank `top()` matters most.
+  /// Definition 7 read directly: of all the subsets of the defaults that fit, the bases are those
+  /// whose counts of defaults per rank, compared from rank `top()` down, are largest. Every
+  /// subset is listed, largest first. A subset of a fitting set found earlier is skipped without
+  /// a test: it has fewer defaults in some rank and no more in any, so it is never largest. This
+  /// uses no property of the fits test, so it does not depend on the rank-by-rank search that
+  /// the library uses (docs/algorithms.md, Section 6.5).
   private List<List<Default>> lexicographicBases(Predicate<List<Default>> fits) {
-    List<List<Default>> partial = List.of(List.of());
+    List<List<Default>> fitting = new ArrayList<>();
+    for (List<Default> subset : subsetsLargestFirst(ranking.fromRank(0))) {
+      boolean insideFittingSet = false;
+      for (List<Default> found : fitting) {
+        insideFittingSet |= found.containsAll(subset);
+      }
+      if (!insideFittingSet && fits.test(subset)) {
+        fitting.add(subset);
+      }
+    }
+    List<List<Default>> bases = new ArrayList<>();
+    int[] bestCounts = new int[0];
+    for (List<Default> candidate : fitting) {
+      int[] counts = countsPerRank(candidate);
+      int order = bases.isEmpty() ? 1 : Arrays.compare(counts, bestCounts);
+      if (order > 0) {
+        bases.clear();
+        bestCounts = counts;
+      }
+      if (order >= 0) {
+        bases.add(candidate);
+      }
+    }
+    return bases;
+  }
+
+  /// How many of the defaults are in each rank, from rank `top()` down to rank 0.
+  private int[] countsPerRank(List<Default> defaults) {
+    int[] counts = new int[ranking.top() + 1];
     for (int k = ranking.top(); k >= 0; k--) {
-      List<List<Default>> best = new ArrayList<>();
-      int bestSize = -1;
-      for (List<Default> chosen : partial) {
-        for (List<Default> subset : subsetsLargestFirst(ranking.ranks().get(k))) {
-          if (subset.size() < bestSize) {
-            break;
-          }
-          List<Default> candidate = concat(chosen, subset);
-          if (fits.test(candidate)) {
-            if (subset.size() > bestSize) {
-              bestSize = subset.size();
-              best.clear();
-            }
-            best.add(candidate);
-          }
+      for (Default d : ranking.ranks().get(k)) {
+        if (defaults.contains(d)) {
+          counts[ranking.top() - k]++;
         }
       }
-      partial = best;
     }
-    return partial;
+    return counts;
   }
 
   /// Algorithm 3 (`minimal` false) and Algorithm 4 (`minimal` true).
@@ -292,7 +314,9 @@ final class ReferenceReasoner {
       sets.add(minimal ? lowestRanked(justification) : justification);
     }
     Set<Default> relevantDefaults = new HashSet<>();
-    sets.forEach(relevantDefaults::addAll);
+    for (Set<Default> set : sets) {
+      relevantDefaults.addAll(set);
+    }
 
     List<Default> kept = new ArrayList<>(ranking.fromRank(0));
     Set<Default> removed = new HashSet<>();
