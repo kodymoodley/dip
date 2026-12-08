@@ -11,14 +11,25 @@ import java.io.PrintWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.semanticweb.owlapi.apibinding.OWLManager;
+import org.semanticweb.owlapi.formats.FunctionalSyntaxDocumentFormat;
+import org.semanticweb.owlapi.formats.ManchesterSyntaxDocumentFormat;
 import org.semanticweb.owlapi.formats.OBODocumentFormat;
+import org.semanticweb.owlapi.formats.OWLXMLDocumentFormat;
+import org.semanticweb.owlapi.formats.TurtleDocumentFormat;
+import org.semanticweb.owlapi.io.OWLParserException;
 import org.semanticweb.owlapi.io.StreamDocumentSource;
+import org.semanticweb.owlapi.io.UnparsableOntologyException;
 import org.semanticweb.owlapi.model.IRI;
+import org.semanticweb.owlapi.model.OWLDocumentFormat;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyCreationException;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
+import org.semanticweb.owlapi.model.UnloadableImportException;
 import org.semanticweb.owlapi.model.parameters.Imports;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
@@ -39,41 +50,62 @@ final class KnowledgeBaseOptions {
       description = {
         "A saved ranking of the ontology. If the file exists and belongs to the ontology, it is"
             + " used instead of ranking again. If it does not exist, or the ontology has changed"
-            + " since it was saved, the ontology is ranked and the ranking saved to the file.",
+            + " since it was saved, the ontology is ranked and the ranking saved to the file."
+            + " Preferential closure still ranks the ontology again for each question.",
         "Without this option, the ontology is ranked on every run."
       })
   private @Nullable Path rankingFile;
 
-  /// An ontology read from the file, its knowledge base, and the syntax for its names.
+  /// "line 2, column 12" and similar, as OWLAPI's parsers write where they failed.
+  private static final Pattern PLACE =
+      Pattern.compile("line\\W{0,2}(\\d+)\\W{1,3}column\\W{0,2}(\\d+)", Pattern.CASE_INSENSITIVE);
+
+  /// The knowledge base of the ontology file, and the syntax for the names of the ontology.
   record Input(KnowledgeBase knowledgeBase, ManchesterSyntax syntax) {}
 
   /// Reads the ontology file.
   ///
-  /// OWLAPI tries each of its parsers in turn, and its OBO parser accepts text that is not an
-  /// ontology at all, such as a file cut off halfway. So a file that only the OBO parser reads
-  /// is refused unless its name ends in `.obo`, and so is a file with no axioms.
+  /// When the file name ends in `.ofn`, `.owx`, `.ttl`, `.omn` or `.obo`, only the parser for
+  /// that format is used, so that a mistake in the file is reported with its line and column.
+  /// Otherwise OWLAPI tries each of its parsers in turn. Its OBO parser accepts text that is not
+  /// an ontology at all, such as a file cut off halfway, so a file that only the OBO parser
+  /// reads is refused. So is a file with no axioms.
   ///
-  /// @throws IOException if the file cannot be read, is not an ontology, or has no axioms
-  /// @throws IllegalArgumentException if an axiom of a type that cannot be defeasible is marked
+  /// @throws IOException if the file or one of its imports cannot be read, if it is not an
+  ///     ontology, or if it has no axioms
+  /// @throws CommandFailedException if an axiom of a type that cannot be defeasible is marked
   ///     defeasible
   Input read() throws IOException {
     if (!Files.isRegularFile(ontologyFile) || !Files.isReadable(ontologyFile)) {
-      throw new IOException("Cannot read the ontology file " + ontologyFile);
+      throw new IOException(
+          "Cannot read the ontology file " + ontologyFile + ": " + whyUnreadable(ontologyFile));
     }
+    OWLDocumentFormat namedFormat = formatNamedBy(ontologyFile);
     OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
     OWLOntology ontology;
     // Read from a stream that is closed here: OWLAPI's OBO parser leaves a file it opens itself
     // open. The file's address is still given, so that relative imports are found.
     try (InputStream in = Files.newInputStream(ontologyFile)) {
+      IRI address = IRI.create(ontologyFile.toUri());
       ontology =
           manager.loadOntologyFromOntologyDocument(
-              new StreamDocumentSource(in, IRI.create(ontologyFile.toUri())));
-    } catch (OWLOntologyCreationException e) {
+              namedFormat == null
+                  ? new StreamDocumentSource(in, address)
+                  : new StreamDocumentSource(in, address, namedFormat, null));
+    } catch (UnloadableImportException e) {
       throw new IOException(
-          "Cannot read the ontology in " + ontologyFile + ": no OWL parser accepts it", e);
+          "Cannot load "
+              + e.getImportsDeclaration().getIRI()
+              + ", which "
+              + ontologyFile
+              + " imports. Check that it exists and, if it is a web address, that you are"
+              + " online.",
+          e);
+    } catch (OWLOntologyCreationException e) {
+      throw new IOException(cannotParse(namedFormat, e), e);
     }
     boolean readAsObo = manager.getOntologyFormat(ontology) instanceof OBODocumentFormat;
-    if (readAsObo && !ontologyFile.toString().toLowerCase(Locale.ROOT).endsWith(".obo")) {
+    if (readAsObo && !(namedFormat instanceof OBODocumentFormat)) {
       throw new IOException(
           "Cannot read the ontology in "
               + ontologyFile
@@ -83,7 +115,61 @@ final class KnowledgeBaseOptions {
     if (ontology.getAxiomCount(Imports.INCLUDED) == 0) {
       throw new IOException("The ontology in " + ontologyFile + " has no axioms");
     }
-    return new Input(KnowledgeBase.from(ontology), new ManchesterSyntax(ontology));
+    try {
+      return new Input(KnowledgeBase.from(ontology), new ManchesterSyntax(ontology));
+    } catch (IllegalArgumentException e) {
+      throw new CommandFailedException(
+          Objects.requireNonNullElse(e.getMessage(), "The ontology cannot be read"), e);
+    }
+  }
+
+  /// The format that the file name names, by its extension, or null if it names none, or one
+  /// that is used for several formats, such as `.owl`.
+  private static @Nullable OWLDocumentFormat formatNamedBy(Path file) {
+    String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
+    String extension = name.substring(name.lastIndexOf('.') + 1);
+    return switch (extension) {
+      case "ofn" -> new FunctionalSyntaxDocumentFormat();
+      case "owx" -> new OWLXMLDocumentFormat();
+      case "ttl" -> new TurtleDocumentFormat();
+      case "omn" -> new ManchesterSyntaxDocumentFormat();
+      case "obo" -> new OBODocumentFormat();
+      default -> null;
+    };
+  }
+
+  /// Why the file cannot be parsed, with the place where the parser failed if it says.
+  private String cannotParse(
+      @Nullable OWLDocumentFormat namedFormat, OWLOntologyCreationException e) {
+    String where = "";
+    if (e instanceof UnparsableOntologyException unparsable) {
+      // OWLAPI's own line and column numbers are often 0, so the messages are searched.
+      for (OWLParserException failure : unparsable.getExceptions().values()) {
+        for (Throwable t = failure; t != null && where.isEmpty(); t = t.getCause()) {
+          Matcher place = PLACE.matcher(Objects.requireNonNullElse(t.getMessage(), ""));
+          if (place.find()) {
+            where = " (line " + place.group(1) + ", column " + place.group(2) + ")";
+          }
+        }
+      }
+    }
+    if (namedFormat == null) {
+      return "Cannot read the ontology in " + ontologyFile + ": no OWL parser accepts it";
+    }
+    return "Cannot read the ontology in "
+        + ontologyFile
+        + " as "
+        + namedFormat.getKey()
+        + ", which its file name suggests"
+        + where;
+  }
+
+  /// Why the path cannot be read as a file.
+  private static String whyUnreadable(Path path) {
+    if (Files.notExists(path)) {
+      return "it does not exist";
+    }
+    return Files.isDirectory(path) ? "it is a folder" : "it cannot be read";
   }
 
   /// A reasoner for the knowledge base, with the saved ranking if there is one that belongs to
@@ -94,7 +180,7 @@ final class KnowledgeBaseOptions {
   /// was given by mistake, such as the ontology itself.
   ///
   /// @throws IOException if the ranking file cannot be read or written
-  /// @throws IllegalArgumentException if the ranking file is not a saved ranking
+  /// @throws CommandFailedException if the ranking file is not a saved ranking
   DefeasibleReasoner openReasoner(KnowledgeBase knowledgeBase, PrintWriter err) throws IOException {
     Path file = rankingFile;
     if (file == null) {
@@ -105,9 +191,7 @@ final class KnowledgeBaseOptions {
         return DefeasibleReasoner.of(knowledgeBase, loadRanking(file, knowledgeBase));
       } catch (RankingMismatchException e) {
         err.println(
-            "note: the ontology has changed since the ranking in "
-                + file
-                + " was saved; ranking it again");
+            "note: not using the ranking in " + file + ": " + e.getMessage() + ". Ranking again.");
       }
     }
     return rankAndSave(knowledgeBase, file, err);
@@ -117,14 +201,14 @@ final class KnowledgeBaseOptions {
   /// inconsistent, since every question would then hold.
   ///
   /// @throws IOException if the ranking file cannot be read or written
-  /// @throws IllegalArgumentException if the ranking file is not a saved ranking
-  /// @throws IllegalStateException if the knowledge base is inconsistent
+  /// @throws CommandFailedException if the ranking file is not a saved ranking, or if the
+  ///     knowledge base is inconsistent
   DefeasibleReasoner openConsistentReasoner(KnowledgeBase knowledgeBase, PrintWriter err)
       throws IOException {
     var reasoner = openReasoner(knowledgeBase, err);
     if (!reasoner.isConsistent()) {
       reasoner.close();
-      throw new IllegalStateException(
+      throw new CommandFailedException(
           "The ontology is inconsistent, so every question would hold."
               + " Run 'dip rank' on it to see its ranking.");
     }
@@ -133,14 +217,13 @@ final class KnowledgeBaseOptions {
 
   /// The saved ranking in the file.
   ///
-  /// @throws IllegalArgumentException if the file is not a saved ranking; it is then left as it
-  ///     is
+  /// @throws CommandFailedException if the file is not a saved ranking; it is then left as it is
   private static Ranking loadRanking(Path file, KnowledgeBase knowledgeBase)
       throws IOException, RankingMismatchException {
     try {
-      return SavedRanking.load(file, knowledgeBase);
+      return SavedRanking.load(knowledgeBase, file);
     } catch (IllegalArgumentException e) {
-      throw new IllegalArgumentException(
+      throw new CommandFailedException(
           file + " is not a saved ranking, so it was left unchanged: " + e.getMessage(), e);
     }
   }

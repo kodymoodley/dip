@@ -169,10 +169,33 @@ class EntailmentCheckerTest {
 
   @Test
   void splittingLeavesOtherAxiomsAlone() {
-    OWLAxiom assertion = DF.getOWLClassAssertionAxiom(A, individual("a"));
     OWLAxiom domain = DF.getOWLObjectPropertyDomainAxiom(R, A);
-    assertThat(EntailmentChecker.splitClassAxioms(Set.of(assertion, domain)))
-        .containsExactlyInAnyOrder(assertion, domain);
+    assertThat(EntailmentChecker.splitClassAxioms(Set.of(domain))).containsExactly(domain);
+  }
+
+  @Test
+  void splittingSimplifiesTheClassOfAClassAssertion() {
+    OWLAxiom assertion = DF.getOWLClassAssertionAxiom(and(A, THING), individual("a"));
+    assertThat(EntailmentChecker.splitClassAxioms(Set.of(assertion)))
+        .containsExactly(DF.getOWLClassAssertionAxiom(A, individual("a")));
+  }
+
+  /// HermiT crashes on a union whose operands all simplify to ⊥ (docs/algorithms.md,
+  /// Section 9). The materialisation of `owl:Thing ⊑~ owl:Nothing` is such a union.
+  @Test
+  void aConceptThatIsNothingInDisguiseIsUnsatisfiable() {
+    try (var checker = EntailmentChecker.of(HERMIT, Set.of())) {
+      assertThat(checker.isSatisfiable(or(NOTHING, not(THING)))).isFalse();
+      assertThat(checker.isSatisfiable(and(A, or(NOTHING, not(THING))))).isFalse();
+    }
+  }
+
+  @Test
+  void anAssertionOfAConceptThatIsNothingInDisguiseIsInconsistent() {
+    var assertion = DF.getOWLClassAssertionAxiom(or(NOTHING, not(THING)), individual("a"));
+    try (var checker = EntailmentChecker.of(HERMIT, Set.of(assertion))) {
+      assertThat(checker.isConsistent()).isFalse();
+    }
   }
 
   @Test

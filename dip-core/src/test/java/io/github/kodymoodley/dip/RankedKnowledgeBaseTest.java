@@ -23,7 +23,7 @@ class RankedKnowledgeBaseTest {
 
   @Test
   void withNoDefaultsThereAreNoRanks() {
-    var kb = new KnowledgeBase(Set.of(sub(PENGUIN, BIRD)), List.of(), Set.of());
+    var kb = KnowledgeBase.of(Set.of(sub(PENGUIN, BIRD)), List.of(), Set.of());
     try (var ranked = RankedKnowledgeBase.of(kb, HERMIT)) {
       assertThat(ranked.ranking().ranks()).isEmpty();
       assertThat(ranked.ranking().infiniteRank()).isEmpty();
@@ -50,7 +50,7 @@ class RankedKnowledgeBaseTest {
   void aConceptThatNoRankFitsHasRankOneAboveTheHighest() {
     // Penguins are strictly flightless, so they conflict with rank 0 through a strict axiom only.
     var kb =
-        new KnowledgeBase(
+        KnowledgeBase.of(
             Set.of(sub(PENGUIN, Owl.and(BIRD, Owl.not(FLIES)))), List.of(BIRDS_FLY), Set.of());
     try (var ranked = RankedKnowledgeBase.of(kb, HERMIT)) {
       assertThat(ranked.ranking().highestRank()).isZero();
@@ -70,7 +70,7 @@ class RankedKnowledgeBaseTest {
     // A typical A is a B and is not a B, so no model has an A.
     var aIsB = new Default(cls("A"), cls("B"));
     var aIsNotB = new Default(cls("A"), Owl.not(cls("B")));
-    var kb = new KnowledgeBase(Set.of(), List.of(aIsB, aIsNotB, BIRDS_FLY), Set.of());
+    var kb = KnowledgeBase.of(Set.of(), List.of(aIsB, aIsNotB, BIRDS_FLY), Set.of());
     try (var ranked = RankedKnowledgeBase.of(kb, HERMIT)) {
       assertThat(ranked.ranking().infiniteRank()).containsExactly(aIsB, aIsNotB);
       assertThat(ranked.ranking().ranks()).containsExactly(List.of(BIRDS_FLY));
@@ -107,7 +107,7 @@ class RankedKnowledgeBaseTest {
   @Test
   void anInconsistentTBoxMakesTheKnowledgeBaseInconsistent() {
     var kb =
-        new KnowledgeBase(
+        KnowledgeBase.of(
             Set.of(sub(Owl.THING, BIRD), sub(BIRD, Owl.NOTHING)), List.of(BIRDS_FLY), Set.of());
     try (var ranked = RankedKnowledgeBase.of(kb, HERMIT)) {
       assertThat(ranked.isConsistent()).isFalse();
@@ -117,7 +117,7 @@ class RankedKnowledgeBaseTest {
   @Test
   void assertionsThatContradictTheStrictAxiomsMakeTheKnowledgeBaseInconsistent() {
     var kb =
-        new KnowledgeBase(
+        KnowledgeBase.of(
             KnowledgeBases.PENGUINS.strictAxioms(),
             KnowledgeBases.PENGUINS.defaults(),
             Set.of(
@@ -131,7 +131,7 @@ class RankedKnowledgeBaseTest {
   @Test
   void assertionsThatOnlyContradictADefaultKeepTheKnowledgeBaseConsistent() {
     var kb =
-        new KnowledgeBase(
+        KnowledgeBase.of(
             KnowledgeBases.PENGUINS.strictAxioms(),
             KnowledgeBases.PENGUINS.defaults(),
             Set.of(
@@ -150,7 +150,7 @@ class RankedKnowledgeBaseTest {
     var aIsNotB = new Default(cls("A"), Owl.not(cls("B")));
     // Two passes of the outer loop and one check of the assertions.
     var kb =
-        new KnowledgeBase(
+        KnowledgeBase.of(
             Set.of(),
             List.of(aIsB, aIsNotB, BIRDS_FLY),
             Set.of(DF.getOWLClassAssertionAxiom(BIRD, individual("tweety"))));

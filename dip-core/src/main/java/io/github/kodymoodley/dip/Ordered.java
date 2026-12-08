@@ -6,6 +6,8 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.SequencedCollection;
+import java.util.SequencedSet;
 import java.util.Set;
 
 /// Copies of collections that keep the order of their elements, so that every run gives the
@@ -19,7 +21,7 @@ final class Ordered {
   /// An unmodifiable set with the elements of `elements` in their order, each once.
   ///
   /// @throws NullPointerException if an element is null
-  static <T> Set<T> copyOf(Collection<? extends T> elements) {
+  static <T> SequencedSet<T> copyOf(Collection<? extends T> elements) {
     LinkedHashSet<T> copy = new LinkedHashSet<>();
     for (T element : elements) {
       copy.add(Objects.requireNonNull(element, "element"));
@@ -34,7 +36,7 @@ final class Ordered {
   }
 
   /// The elements of `all` that are also in `other`, in the order of `all`.
-  static <T> List<T> intersection(List<T> all, Collection<?> other) {
+  static <T> List<T> intersection(SequencedCollection<T> all, Collection<?> other) {
     Set<?> toKeep = new HashSet<>(other);
     return all.stream().filter(toKeep::contains).toList();
   }

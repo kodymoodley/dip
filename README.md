@@ -86,7 +86,7 @@ HermiT.
 
 ## Saving a ranking
 
-Ranking the knowledge base is the slow step. Save the ranking once and use it again until the
+Ranking the knowledge base takes many classical checks. Save the ranking once and use it again until the
 strict axioms or the defaults change:
 
 ```java
@@ -97,7 +97,7 @@ try (DefeasibleReasoner reasoner = DefeasibleReasoner.of(kb)) {
 }
 
 // Later, for example in another run:
-try (DefeasibleReasoner reasoner = DefeasibleReasoner.of(kb, SavedRanking.load(file, kb))) {
+try (DefeasibleReasoner reasoner = DefeasibleReasoner.of(kb, SavedRanking.load(kb, file))) {
   // ...
 } catch (RankingMismatchException e) {
   // The ontology has changed since the ranking was saved: rank it again.
@@ -138,9 +138,14 @@ Penguin SubClassOf HasWings
   prefix that the ontology file declares, such as `a:Bird`, or the full IRI in angle brackets,
   such as `<http://example.org/a#Bird>`. The tool refuses the short name and lists the ways to
   write each entity, and its output uses them too.
-- An ontology file can be in any format OWLAPI reads. A file that only OWLAPI's OBO parser
-  accepts is refused unless its name ends in `.obo`, because that parser also accepts files that
-  are cut off. So is a file with no axioms.
+- An ontology file can be in any format OWLAPI reads. When its name ends in `.ofn`, `.owx`,
+  `.ttl`, `.omn` or `.obo`, only the parser for that format is used, so a mistake is reported
+  with its line and column. Otherwise every parser is tried, and a file that only the OBO parser
+  accepts is refused, because that parser also accepts files that are cut off. A file with no
+  axioms is refused too, and so is an ontology whose imports cannot be loaded.
+- Questions about individuals take longer as the ontology names more individuals: the work
+  about doubles with each individual more, whether or not they are linked by roles.
+- `dip COMMAND --help` describes each command.
 - Every closure is answered unless you choose some with `--closure` (`-c`), for example
   `-c rational -c lexicographic`. The `strict` line says whether the answer follows without
   defaults.
@@ -152,7 +157,7 @@ Penguin SubClassOf HasWings
   A file that is not a saved ranking is never overwritten.
 - The exit status is 0 when the question was answered (yes or no), 1 when it could not be
   answered, for example because the ontology is inconsistent, and 2 when the command line is
-  wrong. `dip help COMMAND` describes each command.
+  wrong.
 
 ## Choosing a classical reasoner
 

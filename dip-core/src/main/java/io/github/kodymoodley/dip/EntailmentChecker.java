@@ -10,6 +10,7 @@ import java.util.function.BooleanSupplier;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClass;
+import org.semanticweb.owlapi.model.OWLClassAssertionAxiom;
 import org.semanticweb.owlapi.model.OWLClassExpression;
 import org.semanticweb.owlapi.model.OWLDisjointUnionAxiom;
 import org.semanticweb.owlapi.model.OWLNaryClassAxiom;
@@ -93,10 +94,16 @@ final class EntailmentChecker implements AutoCloseable {
   /// @throws ReasonerFailureException if the reasoner fails
   boolean isSatisfiable(OWLClassExpression concept) {
     Objects.requireNonNull(concept, "concept");
-    return consistent
-        && callReasoner(
+    // Simplified first: HermiT crashes on some concepts that are ⊥ in disguise, such as
+    // `owl:Nothing or not owl:Thing` (see Concepts#simplified).
+    OWLClassExpression simple = Concepts.simplified(concept);
+    if (!consistent || simple.isOWLNothing()) {
+      return false;
+    }
+    return simple.isOWLThing()
+        || callReasoner(
             "checking whether " + concept + " is satisfiable",
-            () -> reasoner.isSatisfiable(concept));
+            () -> reasoner.isSatisfiable(simple));
   }
 
   /// Whether the axioms entail `sub ⊑ sup`. Always true when the axioms are inconsistent.
@@ -146,16 +153,17 @@ final class EntailmentChecker implements AutoCloseable {
     } catch (TimeOutException | ReasonerInterruptedException stopped) {
       throw failure("loading the axioms", stopped);
     } catch (RuntimeException asGiven) {
-      // HermiT 1.4.5.519 throws a NullPointerException on any class axiom that its simplifier
-      // turns into "Thing SubClassOf Nothing", such as SubClassOf(owl:Thing
-      // ObjectSomeValuesFrom(r owl:Nothing)). The split form has the same consequences and
-      // avoids this (docs/algorithms.md, Section 9). The retry also helps any other reasoner
-      // that fails on the original axioms but not on the split ones.
+      // HermiT 1.4.5.519 crashes on any class axiom that its simplifier turns into "Thing
+      // SubClassOf Nothing", such as SubClassOf(owl:Thing ObjectSomeValuesFrom(r owl:Nothing)),
+      // and on a class assertion whose class it simplifies to an empty union. The split form
+      // has the same consequences and avoids this (docs/algorithms.md, Section 9). The retry
+      // also helps any other reasoner that fails on the original axioms but not on the split
+      // ones. If the retry fails too, the first failure explains the problem best.
       try {
         return load(splitClassAxioms(axioms), true);
       } catch (RuntimeException e) {
-        e.addSuppressed(asGiven);
-        throw failure("loading the axioms", e);
+        asGiven.addSuppressed(e);
+        throw failure("loading the axioms", asGiven);
       }
     }
   }
@@ -170,27 +178,46 @@ final class EntailmentChecker implements AutoCloseable {
 
   private ReasonerFailureException failure(String task, RuntimeException cause) {
     return new ReasonerFailureException(
-        factory.reasonerName() + " failed while " + task + ": " + cause.getMessage(), cause);
+        factory.reasonerName() + " failed while " + task + ": " + describe(cause), cause);
   }
 
-  /// The same axioms with every class axiom written as `SubClassOf` axioms, and each
-  /// `SubClassOf(C D)` replaced by `SubClassOf(C X)` and `SubClassOf(X D)` for a new class X.
-  /// Given any model of the original axioms, setting X to C gives a model of the new ones, and
-  /// the new ones entail `C ⊑ D`. So both sets have the same consequences in the original
-  /// vocabulary. HermiT never simplifies either half to `Thing SubClassOf Nothing`, because each
-  /// contains the class name X.
+  /// The message of the exception, or its kind when it has no message, as HermiT's
+  /// NullPointerExceptions often do.
+  static String describe(RuntimeException e) {
+    return Objects.requireNonNullElse(e.getMessage(), e.getClass().getSimpleName());
+  }
+
+  /// The same axioms with every class axiom written as `SubClassOf` axioms, each
+  /// `SubClassOf(C D)` replaced by `SubClassOf(C X)` and `SubClassOf(X D)` for a new class X,
+  /// and the class expressions of class axioms and class assertions simplified (see
+  /// [Concepts#simplified]). Given any model of the original axioms, setting X to C gives a
+  /// model of the new ones, and the new ones entail `C ⊑ D`. So both sets have the same
+  /// consequences in the original vocabulary. HermiT never simplifies a split axiom to `Thing
+  /// SubClassOf Nothing`, because each half contains the class name X, and no simplified class
+  /// expression holds a union of concepts that are all ⊥.
   static Set<OWLAxiom> splitClassAxioms(Set<OWLAxiom> axioms) {
     Set<OWLAxiom> result = new LinkedHashSet<>();
     int count = 0;
     for (OWLAxiom axiom : axioms) {
+      if (axiom instanceof OWLClassAssertionAxiom assertion) {
+        result.add(
+            Concepts.factory()
+                .getOWLClassAssertionAxiom(
+                    Concepts.simplified(assertion.getClassExpression()),
+                    assertion.getIndividual()));
+        continue;
+      }
       List<OWLSubClassOfAxiom> subClassAxioms = asSubClassAxioms(axiom);
       if (subClassAxioms.isEmpty()) {
         result.add(axiom);
       }
       for (OWLSubClassOfAxiom s : subClassAxioms) {
         OWLClass middle = Concepts.factory().getOWLClass(IRI.create(SPLIT_PREFIX + count++));
-        result.add(Concepts.factory().getOWLSubClassOfAxiom(s.getSubClass(), middle));
-        result.add(Concepts.factory().getOWLSubClassOfAxiom(middle, s.getSuperClass()));
+        result.add(
+            Concepts.factory().getOWLSubClassOfAxiom(Concepts.simplified(s.getSubClass()), middle));
+        result.add(
+            Concepts.factory()
+                .getOWLSubClassOfAxiom(middle, Concepts.simplified(s.getSuperClass())));
       }
     }
     return result;

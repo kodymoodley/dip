@@ -170,7 +170,7 @@ final class RandomKnowledgeBases {
   /// A left side for a question about `kb`: an antecedent of one of its defaults, the
   /// intersection of two antecedents, which is often exceptional, or a random concept.
   static OWLClassExpression leftSide(Random random, KnowledgeBase kb) {
-    List<Default> defaults = kb.defaults();
+    List<Default> defaults = List.copyOf(kb.defaults());
     if (defaults.isEmpty()) {
       return concept(random);
     }
@@ -187,7 +187,7 @@ final class RandomKnowledgeBases {
   /// concept.
   static OWLClassExpression rightSide(Random random, KnowledgeBase kb) {
     return random.nextBoolean() && !kb.defaults().isEmpty()
-        ? pick(random, kb.defaults()).consequent()
+        ? pick(random, List.copyOf(kb.defaults())).consequent()
         : concept(random);
   }
 

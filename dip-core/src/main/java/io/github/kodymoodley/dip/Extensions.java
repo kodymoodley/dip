@@ -115,7 +115,7 @@ final class Extensions {
     result.add(
         Concepts.factory()
             .getOWLClassAssertionAxiom(
-                Default.conjunctionOfMaterialisations(defaults), individual));
+                Concepts.simplified(Default.conjunctionOfMaterialisations(defaults)), individual));
     return Ordered.copyOf(result);
   }
 }

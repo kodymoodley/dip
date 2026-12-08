@@ -18,7 +18,9 @@ final class ClosureOptions {
       description =
           "Answer only for this closure: "
               + ClosureNames.NAMES
-              + ". Can be given more than once. Without it, every closure is answered.")
+              + ". Can be given more than once. Without it, every closure is answered; for"
+              + " instance, every closure but preferential closure, which has no procedure for"
+              + " individuals.")
   private List<Closure> named = new ArrayList<>();
 
   /// Whether the closure was named with `--closure`.

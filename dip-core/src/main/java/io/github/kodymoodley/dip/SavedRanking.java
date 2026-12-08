@@ -17,12 +17,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.formats.FunctionalSyntaxDocumentFormat;
 import org.semanticweb.owlapi.io.FileDocumentSource;
+import org.semanticweb.owlapi.io.OWLParserException;
+import org.semanticweb.owlapi.io.UnparsableOntologyException;
 import org.semanticweb.owlapi.model.AddOntologyAnnotation;
 import org.semanticweb.owlapi.model.IRI;
+import org.semanticweb.owlapi.model.MissingImportHandlingStrategy;
 import org.semanticweb.owlapi.model.OWLAnnotation;
 import org.semanticweb.owlapi.model.OWLAnnotationProperty;
 import org.semanticweb.owlapi.model.OWLAxiom;
@@ -30,6 +36,7 @@ import org.semanticweb.owlapi.model.OWLDataFactory;
 import org.semanticweb.owlapi.model.OWLLiteral;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyCreationException;
+import org.semanticweb.owlapi.model.OWLOntologyLoaderConfiguration;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 import org.semanticweb.owlapi.model.OWLOntologyStorageException;
 import org.semanticweb.owlapi.model.OWLSubClassOfAxiom;
@@ -61,7 +68,16 @@ public final class SavedRanking {
   /// The version of the format that this class writes and reads (docs/ranking-format.md).
   private static final String FORMAT_VERSION = "1";
 
+  /// The name of every saved ranking, so that saving the same ranking twice gives the same file.
+  private static final IRI ONTOLOGY_NAME =
+      IRI.create(KnowledgeBase.DIP_NAMESPACE + "saved-ranking");
+
   private static final String INFINITE = "infinite";
+
+  /// "line 2, column 12" and similar, as OWLAPI's parsers write where they failed.
+  private static final Pattern PLACE =
+      Pattern.compile("line\\W{0,2}(\\d+)\\W{1,3}column\\W{0,2}(\\d+)", Pattern.CASE_INSENSITIVE);
+
   private static final OWLDataFactory DF = Concepts.factory();
 
   private SavedRanking() {}
@@ -106,31 +122,35 @@ public final class SavedRanking {
   /// The fingerprint covers the knowledge base, not the ranks. A rank changed by hand in the
   /// saved ranking is not noticed unless it leaves a rank with no defaults.
   ///
-  /// @param saved the saved ranking
   /// @param knowledgeBase the knowledge base it must belong to
+  /// @param saved the saved ranking
   /// @return the ranking, the same as ranking the knowledge base gives unless the saved ranking
   ///     was changed by hand
   /// @throws NullPointerException if an argument is null
   /// @throws RankingMismatchException if the ranking was saved for a different knowledge base,
-  ///     for example because the ontology has changed since
+  ///     for example because the ontology has changed since, or by a version of DIP that writes
+  ///     another version of the format
   /// @throws IllegalArgumentException if the ontology is not a saved ranking in this format
-  public static Ranking fromOntology(OWLOntology saved, KnowledgeBase knowledgeBase)
+  public static Ranking fromOntology(KnowledgeBase knowledgeBase, OWLOntology saved)
       throws RankingMismatchException {
-    Objects.requireNonNull(saved, "saved");
     Objects.requireNonNull(knowledgeBase, "knowledgeBase");
+    Objects.requireNonNull(saved, "saved");
+    if (saved.importsDeclarations().findAny().isPresent()) {
+      throw new IllegalArgumentException("A saved ranking imports no other ontology");
+    }
     String version = requireOntologyAnnotation(saved, FORMAT_PROPERTY);
     if (!version.equals(FORMAT_VERSION)) {
-      throw new IllegalArgumentException(
-          "The saved ranking has format version "
+      throw new RankingMismatchException(
+          "The ranking was saved in format version "
               + version
-              + "; this version of DIP reads version "
+              + ", and this version of DIP reads version "
               + FORMAT_VERSION);
     }
     if (!requireOntologyAnnotation(saved, FINGERPRINT_PROPERTY)
         .equals(Fingerprint.of(knowledgeBase))) {
       throw new RankingMismatchException(
-          "The saved ranking was computed for a different knowledge base: the strict axioms or"
-              + " the defaults have changed since. Rank the knowledge base again.");
+          "The ranking was saved for a different knowledge base: the strict axioms or the"
+              + " defaults have changed since");
     }
     return rankingOf(rankedDefaults(saved), knowledgeBase);
   }
@@ -153,22 +173,39 @@ public final class SavedRanking {
     format.setPrefix("dip:", KnowledgeBase.DIP_NAMESPACE);
     // Written to a new file next to the target and then moved over it, so that a failed write
     // never leaves a broken file in place of a good one.
-    Path folder = file.toAbsolutePath().getParent();
-    Path temporary;
-    try {
-      temporary = Files.createTempFile(folder, file.getFileName().toString(), ".tmp");
-    } catch (FileSystemException e) {
-      throw new IOException("Cannot write the ranking to " + file + ": " + reason(e), e);
-    }
-    try {
-      try (OutputStream out = Files.newOutputStream(temporary)) {
+    try (var temporary = TemporaryFile.nextTo(file)) {
+      try (OutputStream out = Files.newOutputStream(temporary.path())) {
         ontology.getOWLOntologyManager().saveOntology(ontology, format, out);
       } catch (OWLOntologyStorageException e) {
         throw new IOException("Cannot write the ranking to " + file + ": " + e.getMessage(), e);
       }
-      moveOver(temporary, file);
-    } finally {
-      Files.deleteIfExists(temporary);
+      moveOver(temporary.path(), file);
+    }
+  }
+
+  /// A new, empty file that is deleted when closed unless it has been moved away. Closing it
+  /// with try-with-resources keeps a failure to delete it from hiding the failure that left it
+  /// behind.
+  private record TemporaryFile(Path path) implements AutoCloseable {
+
+    /// A new file in the same folder as `target`, with the permissions a new file normally gets
+    /// there.
+    static TemporaryFile nextTo(Path target) throws IOException {
+      Path folder = target.toAbsolutePath().getParent();
+      if (folder == null) {
+        throw new IOException("Cannot write the ranking to " + target + ": it is not a file");
+      }
+      String name = target.getFileName() + "." + UUID.randomUUID() + ".tmp";
+      try {
+        return new TemporaryFile(Files.createFile(folder.resolve(name)));
+      } catch (FileSystemException e) {
+        throw new IOException("Cannot write the ranking to " + target + ": " + reason(e), e);
+      }
+    }
+
+    @Override
+    public void close() throws IOException {
+      Files.deleteIfExists(path);
     }
   }
 
@@ -176,21 +213,27 @@ public final class SavedRanking {
   /// OWL functional syntax; for a saved ranking in another OWL format, load the ontology and use
   /// [#fromOntology].
   ///
-  /// @param file the file to read
   /// @param knowledgeBase the knowledge base it must belong to
+  /// @param file the file to read
   /// @return the ranking
   /// @throws NullPointerException if an argument is null
   /// @throws IOException if the file cannot be read or is not an ontology in OWL functional
   ///     syntax
-  /// @throws RankingMismatchException if the ranking was saved for a different knowledge base
+  /// @throws RankingMismatchException if the ranking was saved for a different knowledge base or
+  ///     in another version of the format
   /// @throws IllegalArgumentException if the ontology is not a saved ranking in this format
-  public static Ranking load(Path file, KnowledgeBase knowledgeBase)
+  public static Ranking load(KnowledgeBase knowledgeBase, Path file)
       throws IOException, RankingMismatchException {
-    Objects.requireNonNull(file, "file");
     Objects.requireNonNull(knowledgeBase, "knowledgeBase");
+    Objects.requireNonNull(file, "file");
     if (!Files.isRegularFile(file) || !Files.isReadable(file)) {
-      throw new IOException("Cannot read the ranking file " + file);
+      throw new IOException("Cannot read the ranking file " + file + ": " + whyUnreadable(file));
     }
+    // A saved ranking imports nothing. Missing imports are ignored here, so that a file that
+    // declares one is rejected by fromOntology with a clear message.
+    var configuration =
+        new OWLOntologyLoaderConfiguration()
+            .setMissingImportHandlingStrategy(MissingImportHandlingStrategy.SILENT);
     OWLOntology saved;
     try {
       // Naming the format stops OWLAPI from trying its other parsers, some of which accept
@@ -198,11 +241,41 @@ public final class SavedRanking {
       saved =
           OWLManager.createOWLOntologyManager()
               .loadOntologyFromOntologyDocument(
-                  new FileDocumentSource(file.toFile(), new FunctionalSyntaxDocumentFormat()));
+                  new FileDocumentSource(file.toFile(), new FunctionalSyntaxDocumentFormat()),
+                  configuration);
     } catch (OWLOntologyCreationException e) {
-      throw new IOException("Cannot read the ranking in " + file + ": " + e.getMessage(), e);
+      throw new IOException(
+          "Cannot read the ranking in "
+              + file
+              + ": it is not an ontology in OWL functional syntax"
+              + whereParsingFailed(e),
+          e);
     }
-    return fromOntology(saved, knowledgeBase);
+    return fromOntology(knowledgeBase, saved);
+  }
+
+  /// Why the path cannot be read as a file.
+  private static String whyUnreadable(Path path) {
+    if (Files.notExists(path)) {
+      return "it does not exist";
+    }
+    return Files.isDirectory(path) ? "it is a folder" : "it cannot be read";
+  }
+
+  /// ` (line L, column C)` for the place the parser failed, if its messages say where. OWLAPI's
+  /// own line and column numbers are often 0, so the messages of the causes are searched.
+  private static String whereParsingFailed(OWLOntologyCreationException e) {
+    if (e instanceof UnparsableOntologyException unparsable) {
+      for (OWLParserException failure : unparsable.getExceptions().values()) {
+        for (Throwable t = failure; t != null; t = t.getCause()) {
+          Matcher place = PLACE.matcher(Objects.requireNonNullElse(t.getMessage(), ""));
+          if (place.find()) {
+            return " (line " + place.group(1) + ", column " + place.group(2) + ")";
+          }
+        }
+      }
+    }
+    return "";
   }
 
   /// Each default of the saved ranking with its rank.
@@ -322,7 +395,12 @@ public final class SavedRanking {
       Files.move(
           source, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
     } catch (AtomicMoveNotSupportedException e) {
-      Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+      try {
+        Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+      } catch (FileSystemException moveFailure) {
+        throw new IOException(
+            "Cannot write the ranking to " + target + ": " + reason(moveFailure), moveFailure);
+      }
     } catch (FileSystemException e) {
       throw new IOException("Cannot write the ranking to " + target + ": " + reason(e), e);
     }
@@ -340,7 +418,7 @@ public final class SavedRanking {
 
   private static OWLOntology createOntology(OWLOntologyManager manager, List<OWLAxiom> axioms) {
     try {
-      return manager.createOntology(axioms);
+      return manager.createOntology(axioms, ONTOLOGY_NAME);
     } catch (OWLOntologyCreationException e) {
       // A new manager with no ontologies cannot already hold one with the same name.
       throw new IllegalStateException(e);

@@ -43,14 +43,14 @@ class DefeasibleReasonerTest {
 
   /// [#WINGED_PENGUINS] with the assertion that Tweety is a penguin.
   private static final KnowledgeBase TWEETY_THE_PENGUIN =
-      new KnowledgeBase(
+      KnowledgeBase.of(
           WINGED_PENGUINS.strictAxioms(),
           WINGED_PENGUINS.defaults(),
           Set.of(Owl.DF.getOWLClassAssertionAxiom(PENGUIN, TWEETY)));
 
   /// Everything is a bird and nothing is a bird, so the knowledge base has no model.
   private static final KnowledgeBase INCONSISTENT =
-      new KnowledgeBase(
+      KnowledgeBase.of(
           Set.of(sub(Owl.THING, BIRD), sub(BIRD, Owl.NOTHING)),
           List.of(new Default(BIRD, FLIES)),
           Set.of());
@@ -161,7 +161,7 @@ class DefeasibleReasonerTest {
       ranking = reasoner.ranking();
     }
     var tweetyIsNotABird =
-        new KnowledgeBase(
+        KnowledgeBase.of(
             WINGED_PENGUINS.strictAxioms(),
             WINGED_PENGUINS.defaults(),
             Set.of(
@@ -304,9 +304,16 @@ class DefeasibleReasonerTest {
         .isThrownBy(() -> DefeasibleReasoner.of(WINGED_PENGUINS, (OWLReasonerFactory) null));
     assertThatNullPointerException()
         .isThrownBy(() -> DefeasibleReasoner.of(WINGED_PENGUINS, (Ranking) null));
-    assertThatNullPointerException()
-        .isThrownBy(() -> DefeasibleReasoner.of(null, (Ranking) null, new ReasonerFactory()));
     try (var reasoner = DefeasibleReasoner.of(WINGED_PENGUINS)) {
+      Ranking ranking = reasoner.ranking();
+      assertThatNullPointerException()
+          .isThrownBy(() -> DefeasibleReasoner.of(null, ranking, new ReasonerFactory()));
+      assertThatNullPointerException()
+          .isThrownBy(
+              () -> DefeasibleReasoner.of(WINGED_PENGUINS, (Ranking) null, new ReasonerFactory()));
+      assertThatNullPointerException()
+          .isThrownBy(
+              () -> DefeasibleReasoner.of(WINGED_PENGUINS, ranking, (OWLReasonerFactory) null));
       assertThatNullPointerException().isThrownBy(() -> reasoner.entailsDefault(null, BIRD, FLIES));
       assertThatNullPointerException()
           .isThrownBy(() -> reasoner.entailsDefault(Closure.RATIONAL, null, FLIES));
@@ -332,6 +339,83 @@ class DefeasibleReasonerTest {
       assertThatNullPointerException()
           .isThrownBy(
               () -> reasoner.entailsInstanceInSomeExtension(Closure.RATIONAL, TWEETY, null));
+    }
+  }
+
+  /// HermiT crashes on a union whose operands all simplify to ⊥, and the materialisation of
+  /// `owl:Thing ⊑~ owl:Nothing` is one (docs/algorithms.md, Section 9). That default holds for
+  /// no element at all, so it has infinite rank and the knowledge base has no model.
+  @Test
+  void aDefaultThatNothingCanSatisfyMakesTheKnowledgeBaseInconsistentWithoutACrash() {
+    var kb = KnowledgeBase.of(Set.of(), List.of(new Default(Owl.THING, Owl.NOTHING)), Set.of());
+    try (var reasoner = DefeasibleReasoner.of(kb)) {
+      assertThat(reasoner.isConsistent()).isFalse();
+      assertThat(reasoner.ranking().infiniteRank())
+          .containsExactly(new Default(Owl.THING, Owl.NOTHING));
+    }
+  }
+
+  @ParameterizedTest
+  @EnumSource(value = Closure.class, names = "PREFERENTIAL", mode = EnumSource.Mode.EXCLUDE)
+  void conceptsThatAreNothingInDisguiseAreAnsweredWithoutACrash(Closure closure) {
+    var nothing = Owl.or(Owl.NOTHING, Owl.not(Owl.THING));
+    try (var reasoner = DefeasibleReasoner.of(TWEETY_THE_PENGUIN)) {
+      assertThat(reasoner.entailsDefault(closure, nothing, FLIES)).isTrue();
+      assertThat(reasoner.entailsDefault(closure, BIRD, Owl.not(nothing))).isTrue();
+      assertThat(reasoner.entailsInstanceInEveryExtension(closure, TWEETY, nothing)).isFalse();
+    }
+  }
+
+  /// With a nominal in the strict axioms, an individual that the assertions do not name can
+  /// still be known: here Tweety is a penguin by a strict axiom, so it is presumably not a flier,
+  /// although a typical thing need not be (docs/algorithms.md, Section 7).
+  @Test
+  void anIndividualKnownOnlyThroughANominalIsNotAnsweredLikeThing() {
+    var nominal =
+        KnowledgeBase.of(
+            List.of(Owl.sub(PENGUIN, BIRD), Owl.sub(Owl.DF.getOWLObjectOneOf(TWEETY), PENGUIN)),
+            WINGED_PENGUINS.defaults(),
+            Set.of());
+    try (var reasoner = DefeasibleReasoner.of(nominal)) {
+      assertThat(reasoner.entailsInstanceInEveryExtension(Closure.RATIONAL, TWEETY, Owl.not(FLIES)))
+          .isTrue();
+      assertThat(reasoner.entailsDefault(Closure.RATIONAL, Owl.THING, Owl.not(FLIES))).isFalse();
+    }
+  }
+
+  @Test
+  void aClosedReasonerAnswersNoQuestion() {
+    var reasoner = DefeasibleReasoner.of(TWEETY_THE_PENGUIN);
+    reasoner.close();
+    assertThatIllegalStateException().isThrownBy(reasoner::ranking).withMessageContaining("closed");
+    assertThatIllegalStateException().isThrownBy(reasoner::isConsistent);
+    assertThatIllegalStateException().isThrownBy(() -> reasoner.rankOf(BIRD));
+    assertThatIllegalStateException().isThrownBy(() -> reasoner.entailsSubsumption(BIRD, FLIES));
+    assertThatIllegalStateException()
+        .isThrownBy(() -> reasoner.entailsDefault(Closure.RATIONAL, BIRD, FLIES));
+    assertThatIllegalStateException().isThrownBy(() -> reasoner.entailsInstance(TWEETY, BIRD));
+    assertThatIllegalStateException().isThrownBy(() -> reasoner.extensions(Closure.RATIONAL));
+    assertThatIllegalStateException()
+        .isThrownBy(() -> reasoner.entailsInstanceInEveryExtension(Closure.RATIONAL, TWEETY, BIRD));
+    assertThatIllegalStateException()
+        .isThrownBy(() -> reasoner.entailsInstanceInSomeExtension(Closure.RATIONAL, TWEETY, BIRD));
+  }
+
+  @Test
+  void closingTwiceDisposesOfTheReasonerOnce() {
+    var recording = new RecordingHermitFactory();
+    var reasoner = DefeasibleReasoner.of(WINGED_PENGUINS, recording);
+    reasoner.close();
+    reasoner.close();
+    assertThat(recording.disposed).isEqualTo(recording.created);
+  }
+
+  @Test
+  void everyClosureButPreferentialAppliesToIndividuals() {
+    for (Closure closure : Closure.values()) {
+      assertThat(closure.appliesToIndividuals())
+          .as("%s", closure)
+          .isEqualTo(closure != Closure.PREFERENTIAL);
     }
   }
 }

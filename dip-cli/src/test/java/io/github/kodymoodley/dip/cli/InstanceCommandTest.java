@@ -75,7 +75,7 @@ class InstanceCommandTest {
     var result =
         Dip.run("instance", penguins.toString(), "tweety", "Bird", "--closure", "preferential");
     assertThat(result.status()).isEqualTo(2);
-    assertThat(result.err()).contains("Preferential closure has no procedure");
+    assertThat(result.err()).contains("preferential closure has no procedure");
   }
 
   @Test

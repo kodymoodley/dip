@@ -1,9 +1,11 @@
 package io.github.kodymoodley.dip;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.SequencedSet;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.semanticweb.owlapi.model.AxiomType;
@@ -19,10 +21,11 @@ import org.semanticweb.owlapi.model.parameters.Imports;
 
 /// A defeasible knowledge base K = ⟨T, D, A⟩ (docs/algorithms.md, Section 1).
 ///
-/// The defaults form a set: a default given more than once is kept once, in the place where it
+/// All three parts are sets: an element given more than once is kept once, in the place where it
 /// first appears. This matters for lexicographic closure, which counts defaults. Strict axioms
 /// and assertions are kept without their annotations, so two knowledge bases that differ only in
-/// annotations are equal. All three collections keep the order in which they were given.
+/// annotations are equal. All three keep the order in which they were given, so that answers
+/// come out in the same order on every run, but the order plays no part in equality.
 ///
 /// Instances are immutable and safe to share between threads.
 ///
@@ -31,7 +34,7 @@ import org.semanticweb.owlapi.model.parameters.Imports;
 /// @param assertions the ABox A: class, property, same-individual and different-individuals
 ///     assertions
 public record KnowledgeBase(
-    Set<OWLAxiom> strictAxioms, List<Default> defaults, Set<OWLAxiom> assertions) {
+    Set<OWLAxiom> strictAxioms, SequencedSet<Default> defaults, Set<OWLAxiom> assertions) {
 
   /// The namespace of DIP's annotation properties.
   static final String DIP_NAMESPACE = "http://cair.org.za/";
@@ -50,7 +53,7 @@ public record KnowledgeBase(
   ///     or if an assertion is not an ABox axiom
   public KnowledgeBase {
     strictAxioms = withoutAnnotations(strictAxioms);
-    defaults = List.copyOf(new LinkedHashSet<>(defaults));
+    defaults = Ordered.copyOf(defaults);
     assertions = withoutAnnotations(assertions);
     for (OWLAxiom axiom : strictAxioms) {
       if (!axiom.isLogicalAxiom() || isAssertion(axiom)) {
@@ -62,6 +65,24 @@ public record KnowledgeBase(
         throw new IllegalArgumentException("Not an ABox assertion: " + axiom);
       }
     }
+  }
+
+  /// A knowledge base from collections of any kind, in their order (see the canonical
+  /// constructor).
+  ///
+  /// @param strictAxioms the strict TBox and RBox axioms T
+  /// @param defaults the defaults D
+  /// @param assertions the ABox A
+  /// @return the knowledge base
+  /// @throws NullPointerException if any argument or element is null
+  /// @throws IllegalArgumentException if a strict axiom is an assertion or not a logical axiom,
+  ///     or if an assertion is not an ABox axiom
+  public static KnowledgeBase of(
+      Collection<? extends OWLAxiom> strictAxioms,
+      Collection<Default> defaults,
+      Collection<? extends OWLAxiom> assertions) {
+    return new KnowledgeBase(
+        Ordered.copyOf(strictAxioms), Ordered.copyOf(defaults), Ordered.copyOf(assertions));
   }
 
   /// Reads the knowledge base in an ontology and its imports (docs/algorithms.md, Section 2).
@@ -114,7 +135,7 @@ public record KnowledgeBase(
               + "These axioms are marked defeasible:"
               + unsupported.stream().map(a -> "\n  " + a).collect(Collectors.joining()));
     }
-    return new KnowledgeBase(strictAxioms, defaults, assertions);
+    return of(strictAxioms, defaults, assertions);
   }
 
   private static boolean isAssertion(OWLAxiom axiom) {

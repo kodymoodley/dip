@@ -86,7 +86,7 @@ class AboxTestCasesTest {
     var softly = new SoftAssertions();
     queriesBySub.forEach((sub, entailments) -> {
       var single =
-          new KnowledgeBase(
+          KnowledgeBase.of(
               kb.strictAxioms(), kb.defaults(), Set.of(Owl.DF.getOWLClassAssertionAxiom(sub, X)));
       try (var reasoner = DefeasibleReasoner.of(single)) {
         for (JsonNode entailment : entailments) {

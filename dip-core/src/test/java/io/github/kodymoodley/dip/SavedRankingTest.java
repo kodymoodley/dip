@@ -44,7 +44,7 @@ class SavedRankingTest {
     Path file = folder.resolve("ranking.ofn");
     try (var reasoner = DefeasibleReasoner.of(kb)) {
       SavedRanking.save(kb, reasoner.ranking(), file);
-      assertThat(SavedRanking.load(file, kb)).isEqualTo(reasoner.ranking());
+      assertThat(SavedRanking.load(kb, file)).isEqualTo(reasoner.ranking());
     }
   }
 
@@ -69,7 +69,7 @@ class SavedRankingTest {
     Ranking ranking = ranking(kb);
     SavedRanking.save(kb, ranking, file);
     assertThat(Files.readString(file)).contains("Annotation(dip:rank \"infinite\")");
-    assertThat(SavedRanking.load(file, kb)).isEqualTo(ranking);
+    assertThat(SavedRanking.load(kb, file)).isEqualTo(ranking);
   }
 
   @Test
@@ -78,7 +78,7 @@ class SavedRankingTest {
     SavedRanking.save(KnowledgeBases.PENGUINS, ranking(KnowledgeBases.PENGUINS), file);
     var changed = withStrictAxiom(KnowledgeBases.PENGUINS, sub(cls("Penguin"), cls("Swims")));
     assertThatExceptionOfType(RankingMismatchException.class)
-        .isThrownBy(() -> SavedRanking.load(file, changed))
+        .isThrownBy(() -> SavedRanking.load(changed, file))
         .withMessageContaining("different knowledge base");
   }
 
@@ -88,9 +88,9 @@ class SavedRankingTest {
         SavedRanking.toOntology(KnowledgeBases.PENGUINS, ranking(KnowledgeBases.PENGUINS));
     List<Default> defaults = new ArrayList<>(KnowledgeBases.PENGUINS.defaults());
     defaults.add(new Default(cls("Penguin"), cls("Swims")));
-    var changed = new KnowledgeBase(KnowledgeBases.PENGUINS.strictAxioms(), defaults, Set.of());
+    var changed = KnowledgeBase.of(KnowledgeBases.PENGUINS.strictAxioms(), defaults, Set.of());
     assertThatExceptionOfType(RankingMismatchException.class)
-        .isThrownBy(() -> SavedRanking.fromOntology(saved, changed));
+        .isThrownBy(() -> SavedRanking.fromOntology(changed, saved));
   }
 
   @Test
@@ -110,22 +110,54 @@ class SavedRankingTest {
             """
                 .formatted(BIRDS_FLY));
     assertThatIllegalArgumentException()
-        .isThrownBy(() -> SavedRanking.fromOntology(saved, KnowledgeBases.PENGUINS))
+        .isThrownBy(() -> SavedRanking.fromOntology(KnowledgeBases.PENGUINS, saved))
         .withMessageContaining("fingerprint");
   }
 
   @Test
-  void anUnknownFormatVersionIsRejected() {
+  void aRankingInAnotherFormatVersionCannotBeUsed() {
     OWLOntology saved =
         saved("2", "SubClassOf(Annotation(dip:rank \"0\") %s)".formatted(BIRDS_FLY));
-    assertThatIllegalArgumentException()
-        .isThrownBy(() -> SavedRanking.fromOntology(saved, KnowledgeBases.PENGUINS))
+    assertThatExceptionOfType(RankingMismatchException.class)
+        .isThrownBy(() -> SavedRanking.fromOntology(KnowledgeBases.PENGUINS, saved))
         .withMessageContaining("format version 2");
+  }
+
+  @Test
+  void savingTheSameRankingTwiceGivesTheSameFile() throws IOException {
+    Path first = folder.resolve("first.ofn");
+    Path second = folder.resolve("second.ofn");
+    Ranking ranking = ranking(KnowledgeBases.PENGUINS);
+    SavedRanking.save(KnowledgeBases.PENGUINS, ranking, first);
+    SavedRanking.save(KnowledgeBases.PENGUINS, ranking, second);
+    assertThat(Files.readString(second)).isEqualTo(Files.readString(first));
+  }
+
+  @Test
+  void aSavedRankingThatImportsAnotherOntologyIsRejected() throws IOException {
+    String saved =
+        Files.readString(savedFile())
+            .replaceFirst(
+                "Ontology\\(<([^>]*)>", "Ontology(<$1>\nImport(<file:missing-import.ofn>)");
+    Path file = Files.writeString(folder.resolve("imports.ofn"), saved);
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> SavedRanking.load(KnowledgeBases.PENGUINS, file))
+        .withMessageContaining("imports no other ontology");
+  }
+
+  @Test
+  void aRankingFileWithAMistakeSaysWhereWithoutTheParserLog() throws IOException {
+    Path file = Files.writeString(folder.resolve("broken.ofn"), "Ontology(<urn:x>\nSubClassOf(");
+    assertThatIOException()
+        .isThrownBy(() -> SavedRanking.load(KnowledgeBases.PENGUINS, file))
+        .withMessageContaining("is not an ontology in OWL functional syntax (line")
+        .withMessageNotContaining("Stack trace");
   }
 
   @Test
   void aDefaultWithoutARankIsRejected() {
     assertMalformed(
+        "exactly one rank",
         "SubClassOf(Annotation(dip:rank \"0\") %s)".formatted(BIRDS_FLY),
         "SubClassOf(%s)".formatted(PENGUINS_DO_NOT_FLY));
   }
@@ -133,6 +165,7 @@ class SavedRankingTest {
   @Test
   void aDefaultWithTwoRanksIsRejected() {
     assertMalformed(
+        "exactly one rank",
         "SubClassOf(Annotation(dip:rank \"0\") %s)".formatted(BIRDS_FLY),
         "SubClassOf(Annotation(dip:rank \"1\") Annotation(dip:rank \"2\") %s)"
             .formatted(PENGUINS_DO_NOT_FLY));
@@ -141,6 +174,7 @@ class SavedRankingTest {
   @Test
   void aNegativeRankIsRejected() {
     assertMalformed(
+        "cannot be negative",
         "SubClassOf(Annotation(dip:rank \"0\") %s)".formatted(BIRDS_FLY),
         "SubClassOf(Annotation(dip:rank \"-1\") %s)".formatted(PENGUINS_DO_NOT_FLY));
   }
@@ -148,6 +182,7 @@ class SavedRankingTest {
   @Test
   void aRankThatIsNotANumberOrInfiniteIsRejected() {
     assertMalformed(
+        "non-negative integer or",
         "SubClassOf(Annotation(dip:rank \"0\") %s)".formatted(BIRDS_FLY),
         "SubClassOf(Annotation(dip:rank \"high\") %s)".formatted(PENGUINS_DO_NOT_FLY));
   }
@@ -155,6 +190,7 @@ class SavedRankingTest {
   @Test
   void aRankWithNoDefaultsIsRejected() {
     assertMalformed(
+        "cannot be empty",
         "SubClassOf(Annotation(dip:rank \"1\") %s)".formatted(BIRDS_FLY),
         "SubClassOf(Annotation(dip:rank \"1\") %s)".formatted(PENGUINS_DO_NOT_FLY));
   }
@@ -170,13 +206,14 @@ class SavedRankingTest {
             "SubClassOf(Annotation(dip:rank \"0\") %s)".formatted(BIRDS_FLY),
             "SubClassOf(Annotation(dip:rank \"%s\") %s)".formatted(rank, PENGUINS_DO_NOT_FLY));
     assertThatIllegalArgumentException()
-        .isThrownBy(() -> SavedRanking.fromOntology(saved, KnowledgeBases.PENGUINS))
+        .isThrownBy(() -> SavedRanking.fromOntology(KnowledgeBases.PENGUINS, saved))
         .withMessageContaining("lower than the number of defaults");
   }
 
   @Test
   void anAxiomOtherThanSubClassOfIsRejected() {
     assertMalformed(
+        "only SubClassOf",
         "SubClassOf(Annotation(dip:rank \"0\") %s)".formatted(BIRDS_FLY),
         "SubClassOf(Annotation(dip:rank \"1\") %s)".formatted(PENGUINS_DO_NOT_FLY),
         "ClassAssertion(:Penguin :tweety)");
@@ -184,7 +221,9 @@ class SavedRankingTest {
 
   @Test
   void defaultsThatDifferFromThoseOfTheKnowledgeBaseAreRejected() {
-    assertMalformed("SubClassOf(Annotation(dip:rank \"0\") %s)".formatted(BIRDS_FLY));
+    assertMalformed(
+        "does not have the defaults",
+        "SubClassOf(Annotation(dip:rank \"0\") %s)".formatted(BIRDS_FLY));
   }
 
   @Test
@@ -209,14 +248,16 @@ class SavedRankingTest {
 
   @Test
   void aFolderIsNotARankingFile() {
-    assertThatIOException().isThrownBy(() -> SavedRanking.load(folder, KnowledgeBases.PENGUINS));
+    assertThatIOException()
+        .isThrownBy(() -> SavedRanking.load(KnowledgeBases.PENGUINS, folder))
+        .withMessageEndingWith("it is a folder");
   }
 
   @Test
   void aFileThatDoesNotExistIsAnInputError() {
     assertThatIOException()
         .isThrownBy(
-            () -> SavedRanking.load(folder.resolve("missing.ofn"), KnowledgeBases.PENGUINS));
+            () -> SavedRanking.load(KnowledgeBases.PENGUINS, folder.resolve("missing.ofn")));
   }
 
   /// OWLAPI's OBO parser accepts this broken text, and reads an empty file as Turtle, so the
@@ -225,7 +266,7 @@ class SavedRankingTest {
   @ValueSource(strings = {"Ontology(<urn:x> SubClassOf(", "not an ontology", ""})
   void aFileThatIsNotAnOntologyInFunctionalSyntaxIsAnInputError(String text) throws IOException {
     Path file = Files.writeString(folder.resolve("ranking.ofn"), text);
-    assertThatIOException().isThrownBy(() -> SavedRanking.load(file, KnowledgeBases.PENGUINS));
+    assertThatIOException().isThrownBy(() -> SavedRanking.load(KnowledgeBases.PENGUINS, file));
   }
 
   @Test
@@ -238,16 +279,23 @@ class SavedRankingTest {
     assertThatNullPointerException()
         .isThrownBy(() -> SavedRanking.toOntology(KnowledgeBases.PENGUINS, null));
     assertThatNullPointerException()
-        .isThrownBy(() -> SavedRanking.fromOntology(null, KnowledgeBases.PENGUINS));
-    assertThatNullPointerException().isThrownBy(() -> SavedRanking.fromOntology(saved, null));
+        .isThrownBy(() -> SavedRanking.fromOntology(KnowledgeBases.PENGUINS, null));
+    assertThatNullPointerException().isThrownBy(() -> SavedRanking.fromOntology(null, saved));
     assertThatNullPointerException().isThrownBy(() -> SavedRanking.save(null, ranking, file));
     assertThatNullPointerException()
         .isThrownBy(() -> SavedRanking.save(KnowledgeBases.PENGUINS, null, file));
     assertThatNullPointerException()
         .isThrownBy(() -> SavedRanking.save(KnowledgeBases.PENGUINS, ranking, null));
     assertThatNullPointerException()
-        .isThrownBy(() -> SavedRanking.load(null, KnowledgeBases.PENGUINS));
-    assertThatNullPointerException().isThrownBy(() -> SavedRanking.load(file, null));
+        .isThrownBy(() -> SavedRanking.load(KnowledgeBases.PENGUINS, null));
+    assertThatNullPointerException().isThrownBy(() -> SavedRanking.load(null, file));
+  }
+
+  /// A saved ranking of [KnowledgeBases#PENGUINS], in a new file.
+  private Path savedFile() throws IOException {
+    Path file = folder.resolve("saved.ofn");
+    SavedRanking.save(KnowledgeBases.PENGUINS, ranking(KnowledgeBases.PENGUINS), file);
+    return file;
   }
 
   private static Ranking ranking(KnowledgeBase kb) {
@@ -259,11 +307,11 @@ class SavedRankingTest {
   private static KnowledgeBase withStrictAxiom(KnowledgeBase kb, OWLAxiom axiom) {
     Set<OWLAxiom> strict = new LinkedHashSet<>(kb.strictAxioms());
     strict.add(axiom);
-    return new KnowledgeBase(strict, kb.defaults(), kb.assertions());
+    return KnowledgeBase.of(strict, kb.defaults(), kb.assertions());
   }
 
-  /// A saved ranking of [#KnowledgeBases.PENGUINS] with the right fingerprint, the given format version and
-  /// the given axioms.
+  /// A saved ranking of [KnowledgeBases#PENGUINS] with the right fingerprint, the given format
+  /// version and the given axioms.
   private static OWLOntology saved(String version, String... axioms) {
     return ontology(
         """
@@ -275,11 +323,12 @@ class SavedRankingTest {
                 version, Fingerprint.of(KnowledgeBases.PENGUINS), String.join("\n", axioms)));
   }
 
-  /// A saved ranking of [#KnowledgeBases.PENGUINS] with the right fingerprint and these axioms is rejected as
-  /// not being in the format.
-  private static void assertMalformed(String... axioms) {
+  /// A saved ranking of [KnowledgeBases#PENGUINS] with the right fingerprint and these axioms is
+  /// rejected as not being in the format, by the rule whose message contains `expectedMessage`.
+  private static void assertMalformed(String expectedMessage, String... axioms) {
     OWLOntology saved = saved("1", axioms);
     assertThatIllegalArgumentException()
-        .isThrownBy(() -> SavedRanking.fromOntology(saved, KnowledgeBases.PENGUINS));
+        .isThrownBy(() -> SavedRanking.fromOntology(KnowledgeBases.PENGUINS, saved))
+        .withMessageContaining(expectedMessage);
   }
 }

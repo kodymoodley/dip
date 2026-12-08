@@ -140,4 +140,11 @@ class EntailsCommandTest {
   private static String answers(String out) {
     return out.substring(out.indexOf('\n') + 1);
   }
+
+  @Test
+  void aQuestionWithNothingOnOneSideSaysWhichSide() {
+    var result = Dip.run("entails", penguins.toString(), "Penguin SubClassOf ");
+    assertThat(result.status()).isEqualTo(1);
+    assertThat(result.err()).contains("The question has no class on the right of SubClassOf");
+  }
 }

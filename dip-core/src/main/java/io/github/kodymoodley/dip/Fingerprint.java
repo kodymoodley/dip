@@ -22,21 +22,29 @@ final class Fingerprint {
 
   /// `sha256:` followed by the SHA-256 hash, in lowercase hexadecimal, of the lines `strict X`
   /// for each strict axiom X and `default C SubClassOf D` for each default, written in OWLAPI's
-  /// simple functional-style rendering with full IRIs, sorted, and joined with line breaks.
+  /// simple functional-style rendering, sorted, and joined with line breaks. The rendering uses
+  /// full IRIs except for the standard `owl:`, `rdf:`, `rdfs:`, `xsd:` and `xml:` names. Line
+  /// breaks and backslashes inside an axiom, which only literals can hold, are written as `\n`,
+  /// `\r` and `\\`, so that each axiom stays on one line.
   static String of(KnowledgeBase knowledgeBase) {
     // An explicit renderer, not toString: a program such as Protégé can change the renderer
     // that toString uses, which would change the fingerprint.
     var renderer = new SimpleRenderer();
     List<String> lines = new ArrayList<>();
     for (OWLAxiom axiom : knowledgeBase.strictAxioms()) {
-      lines.add("strict " + renderer.render(axiom));
+      lines.add("strict " + oneLine(renderer.render(axiom)));
     }
     for (Default d : knowledgeBase.defaults()) {
-      lines.add("default " + renderer.render(d.asSubClassOf()));
+      lines.add("default " + oneLine(renderer.render(d.asSubClassOf())));
     }
     lines.sort(Comparator.naturalOrder());
     byte[] text = String.join("\n", lines).getBytes(StandardCharsets.UTF_8);
     return "sha256:" + HexFormat.of().formatHex(sha256().digest(text));
+  }
+
+  /// The rendering with line breaks and backslashes escaped, so that it is one line.
+  static String oneLine(String rendering) {
+    return rendering.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r");
   }
 
   private static MessageDigest sha256() {
