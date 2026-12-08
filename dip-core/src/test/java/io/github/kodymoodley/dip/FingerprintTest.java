@@ -13,15 +13,6 @@ import org.semanticweb.owlapi.model.OWLAxiom;
 
 class FingerprintTest {
 
-  private static final KnowledgeBase PENGUINS =
-      KnowledgeBase.from(
-          ontology(
-              """
-              SubClassOf(Annotation(dip:defeasible "true") :Bird :Flies)
-              SubClassOf(:Penguin :Bird)
-              SubClassOf(Annotation(dip:defeasible "true") :Penguin ObjectComplementOf(:Flies))
-              """));
-
   @Test
   void aStrictAxiomThatBecomesADefaultChangesTheFingerprint() {
     var strict = new KnowledgeBase(Set.of(sub(cls("A"), cls("B"))), List.of(), Set.of());
@@ -42,12 +33,12 @@ class FingerprintTest {
                 SubClassOf(Annotation(dip:defeasible "1") :Bird :Flies)
                 ClassAssertion(:Penguin :tweety)
                 """));
-    assertThat(Fingerprint.of(reordered)).isEqualTo(Fingerprint.of(PENGUINS));
+    assertThat(Fingerprint.of(reordered)).isEqualTo(Fingerprint.of(KnowledgeBases.PENGUINS));
   }
 
   @Test
   void theFingerprintIsAHexadecimalSha256Hash() {
-    assertThat(Fingerprint.of(PENGUINS)).matches("sha256:[0-9a-f]{64}");
+    assertThat(Fingerprint.of(KnowledgeBases.PENGUINS)).matches("sha256:[0-9a-f]{64}");
   }
 
   @Test

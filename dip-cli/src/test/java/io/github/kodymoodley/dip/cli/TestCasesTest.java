@@ -3,6 +3,7 @@ package io.github.kodymoodley.dip.cli;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.kodymoodley.dip.Closure;
+import io.github.kodymoodley.dip.reference.TestCaseFolder;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -22,11 +23,11 @@ class TestCasesTest {
   @TempDir Path folder;
 
   static Stream<Path> consistentCasesWithQueries() throws IOException {
-    try (Stream<Path> files = Files.list(testCasesFolder())) {
+    try (Stream<Path> files = Files.list(TestCaseFolder.find())) {
       return files
           .filter(f -> f.toString().endsWith(".json"))
           .sorted()
-          .filter(f -> read(f).get("consistent").asBoolean() && read(f).has("entailments"))
+          .filter(TestCasesTest::isConsistentWithQueries)
           .toList()
           .stream();
     }
@@ -52,7 +53,8 @@ class TestCasesTest {
       softly.assertThat(result.status()).as("exit status of '%s'", query).isZero();
       List<String> lines = result.out().lines().toList();
       for (Closure closure : Closure.values()) {
-        boolean expected = entailment.get("expected").get(caseName(closure)).asBoolean();
+        boolean expected =
+            entailment.get("expected").get(TestCaseFolder.closureName(closure.name())).asBoolean();
         String row = defeasible ? ClosureNames.label(closure) : "strict";
         softly
             .assertThat(lines)
@@ -63,15 +65,9 @@ class TestCasesTest {
     softly.assertAll();
   }
 
-  /// The name of a closure in the expected answers of the test cases.
-  private static String caseName(Closure closure) {
-    return switch (closure) {
-      case PREFERENTIAL -> "preferential";
-      case RATIONAL -> "rational";
-      case BASIC_RELEVANT -> "basicRelevant";
-      case MINIMAL_RELEVANT -> "minimalRelevant";
-      case LEXICOGRAPHIC -> "lexicographic";
-    };
+  private static boolean isConsistentWithQueries(Path caseFile) {
+    JsonNode testCase = read(caseFile);
+    return testCase.get("consistent").asBoolean() && testCase.has("entailments");
   }
 
   private static JsonNode read(Path file) {
@@ -80,15 +76,5 @@ class TestCasesTest {
     } catch (IOException e) {
       throw new IllegalStateException("Cannot read " + file, e);
     }
-  }
-
-  /// The nearest `test-cases` folder in the working directory or one of its parents.
-  private static Path testCasesFolder() {
-    for (Path dir = Path.of("").toAbsolutePath(); dir != null; dir = dir.getParent()) {
-      if (Files.isDirectory(dir.resolve("test-cases"))) {
-        return dir.resolve("test-cases");
-      }
-    }
-    throw new IllegalStateException("No test-cases folder in the working directory or above it");
   }
 }

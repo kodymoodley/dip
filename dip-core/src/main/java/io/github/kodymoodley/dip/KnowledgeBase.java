@@ -33,8 +33,11 @@ import org.semanticweb.owlapi.model.parameters.Imports;
 public record KnowledgeBase(
     Set<OWLAxiom> strictAxioms, List<Default> defaults, Set<OWLAxiom> assertions) {
 
+  /// The namespace of DIP's annotation properties.
+  static final String DIP_NAMESPACE = "http://cair.org.za/";
+
   /// The annotation property that marks an axiom as defeasible (docs/algorithms.md, Section 2).
-  public static final IRI DEFEASIBLE_PROPERTY = IRI.create("http://cair.org.za/defeasible");
+  public static final IRI DEFEASIBLE_PROPERTY = IRI.create(DIP_NAMESPACE + "defeasible");
 
   private static final OWLAnnotationProperty DEFEASIBLE =
       Concepts.factory().getOWLAnnotationProperty(DEFEASIBLE_PROPERTY);

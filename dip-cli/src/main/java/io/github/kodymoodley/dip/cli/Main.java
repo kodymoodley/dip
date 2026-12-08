@@ -2,6 +2,8 @@ package io.github.kodymoodley.dip.cli;
 
 import io.github.kodymoodley.dip.ReasonerFailureException;
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.NoSuchFileException;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.IVersionProvider;
@@ -55,6 +57,11 @@ public final class Main implements Runnable {
   /// where every exception is caught: the top of the program.
   private static int report(Exception e, CommandLine commandLine, ParseResult parseResult) {
     switch (e) {
+      // Java's messages for these give only the file name.
+      case NoSuchFileException f ->
+          commandLine.getErr().println("dip: " + f.getFile() + ": no such file or folder");
+      case AccessDeniedException f ->
+          commandLine.getErr().println("dip: " + f.getFile() + ": access is denied");
       case IOException _,
           IllegalArgumentException _,
           IllegalStateException _,

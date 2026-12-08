@@ -2,6 +2,8 @@ package io.github.kodymoodley.dip.cli;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -90,5 +92,39 @@ class RankCommandTest {
     var result = Dip.run("rank", folder.resolve("missing.ofn").toString());
     assertThat(result.status()).isEqualTo(1);
     assertThat(result.err()).startsWith("dip: Cannot read the ontology file ");
+  }
+
+  /// OWLAPI's OBO parser accepts a functional syntax file that was cut off halfway.
+  @Test
+  void aFileThatOnlyTheOboParserReadsIsRefusedUnlessItIsAnOboFile() throws IOException {
+    String whole = Files.readString(Dip.ontology(folder, "penguins.ofn", Dip.PENGUINS));
+    Path cutOff = Files.writeString(folder.resolve("cut-off.ofn"), whole.substring(0, 150));
+    var result = Dip.run("rank", cutOff.toString());
+    assertThat(result.status()).isEqualTo(1);
+    assertThat(result.err()).contains("only the OBO parser accepts it");
+  }
+
+  @Test
+  void anOboFileIsRead() throws IOException {
+    Path obo =
+        Files.writeString(
+            folder.resolve("birds.obo"),
+            """
+            format-version: 1.2
+            ontology: birds
+
+            [Term]
+            id: B:1
+            name: bird
+            """);
+    assertThat(Dip.run("rank", obo.toString()).status()).isZero();
+  }
+
+  @Test
+  void aFileWithNoAxiomsIsRefused() throws IOException {
+    Path empty = Files.writeString(folder.resolve("empty.ttl"), "");
+    var result = Dip.run("rank", empty.toString());
+    assertThat(result.status()).isEqualTo(1);
+    assertThat(result.err()).contains("has no axioms");
   }
 }

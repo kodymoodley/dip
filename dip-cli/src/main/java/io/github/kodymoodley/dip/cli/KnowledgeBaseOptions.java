@@ -2,16 +2,24 @@ package io.github.kodymoodley.dip.cli;
 
 import io.github.kodymoodley.dip.DefeasibleReasoner;
 import io.github.kodymoodley.dip.KnowledgeBase;
+import io.github.kodymoodley.dip.Ranking;
 import io.github.kodymoodley.dip.RankingMismatchException;
 import io.github.kodymoodley.dip.SavedRanking;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.PrintWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 import org.semanticweb.owlapi.apibinding.OWLManager;
+import org.semanticweb.owlapi.formats.OBODocumentFormat;
+import org.semanticweb.owlapi.io.StreamDocumentSource;
+import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyCreationException;
+import org.semanticweb.owlapi.model.OWLOntologyManager;
+import org.semanticweb.owlapi.model.parameters.Imports;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
 
@@ -41,21 +49,39 @@ final class KnowledgeBaseOptions {
 
   /// Reads the ontology file.
   ///
-  /// @throws IOException if the file cannot be read or is not an ontology
+  /// OWLAPI tries each of its parsers in turn, and its OBO parser accepts text that is not an
+  /// ontology at all, such as a file cut off halfway. So a file that only the OBO parser reads
+  /// is refused unless its name ends in `.obo`, and so is a file with no axioms.
+  ///
+  /// @throws IOException if the file cannot be read, is not an ontology, or has no axioms
   /// @throws IllegalArgumentException if an axiom of a type that cannot be defeasible is marked
   ///     defeasible
   Input read() throws IOException {
-    if (!Files.isReadable(ontologyFile)) {
+    if (!Files.isRegularFile(ontologyFile) || !Files.isReadable(ontologyFile)) {
       throw new IOException("Cannot read the ontology file " + ontologyFile);
     }
+    OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
     OWLOntology ontology;
-    try {
+    // Read from a stream that is closed here: OWLAPI's OBO parser leaves a file it opens itself
+    // open. The file's address is still given, so that relative imports are found.
+    try (InputStream in = Files.newInputStream(ontologyFile)) {
       ontology =
-          OWLManager.createOWLOntologyManager()
-              .loadOntologyFromOntologyDocument(ontologyFile.toFile());
+          manager.loadOntologyFromOntologyDocument(
+              new StreamDocumentSource(in, IRI.create(ontologyFile.toUri())));
     } catch (OWLOntologyCreationException e) {
       throw new IOException(
-          "Cannot read the ontology in " + ontologyFile + ": " + e.getMessage(), e);
+          "Cannot read the ontology in " + ontologyFile + ": no OWL parser accepts it", e);
+    }
+    boolean readAsObo = manager.getOntologyFormat(ontology) instanceof OBODocumentFormat;
+    if (readAsObo && !ontologyFile.toString().toLowerCase(Locale.ROOT).endsWith(".obo")) {
+      throw new IOException(
+          "Cannot read the ontology in "
+              + ontologyFile
+              + ": only the OBO parser accepts it, but the file name does not end in .obo."
+              + " Check that the file is complete.");
+    }
+    if (ontology.getAxiomCount(Imports.INCLUDED) == 0) {
+      throw new IOException("The ontology in " + ontologyFile + " has no axioms");
     }
     return new Input(KnowledgeBase.from(ontology), new ManchesterSyntax(ontology));
   }
@@ -76,19 +102,47 @@ final class KnowledgeBaseOptions {
     }
     if (Files.exists(file)) {
       try {
-        return DefeasibleReasoner.of(knowledgeBase, SavedRanking.load(file, knowledgeBase));
+        return DefeasibleReasoner.of(knowledgeBase, loadRanking(file, knowledgeBase));
       } catch (RankingMismatchException e) {
         err.println(
             "note: the ontology has changed since the ranking in "
                 + file
-                + " was saved;"
-                + " ranking it again");
-      } catch (IllegalArgumentException e) {
-        throw new IllegalArgumentException(
-            file + " is not a saved ranking, so it was left unchanged: " + e.getMessage(), e);
+                + " was saved; ranking it again");
       }
     }
     return rankAndSave(knowledgeBase, file, err);
+  }
+
+  /// Like [#openReasoner], for questions: stops with a clear message when the ontology is
+  /// inconsistent, since every question would then hold.
+  ///
+  /// @throws IOException if the ranking file cannot be read or written
+  /// @throws IllegalArgumentException if the ranking file is not a saved ranking
+  /// @throws IllegalStateException if the knowledge base is inconsistent
+  DefeasibleReasoner openConsistentReasoner(KnowledgeBase knowledgeBase, PrintWriter err)
+      throws IOException {
+    var reasoner = openReasoner(knowledgeBase, err);
+    if (!reasoner.isConsistent()) {
+      reasoner.close();
+      throw new IllegalStateException(
+          "The ontology is inconsistent, so every question would hold."
+              + " Run 'dip rank' on it to see its ranking.");
+    }
+    return reasoner;
+  }
+
+  /// The saved ranking in the file.
+  ///
+  /// @throws IllegalArgumentException if the file is not a saved ranking; it is then left as it
+  ///     is
+  private static Ranking loadRanking(Path file, KnowledgeBase knowledgeBase)
+      throws IOException, RankingMismatchException {
+    try {
+      return SavedRanking.load(file, knowledgeBase);
+    } catch (IllegalArgumentException e) {
+      throw new IllegalArgumentException(
+          file + " is not a saved ranking, so it was left unchanged: " + e.getMessage(), e);
+    }
   }
 
   private static DefeasibleReasoner rankAndSave(
