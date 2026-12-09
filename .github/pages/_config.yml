@@ -4,3 +4,8 @@
 title: DIP
 description: Defeasible reasoning for OWL ontologies
 theme: jekyll-theme-primer
+
+# The address of the site. Without these, Jekyll asks the GitHub Pages API for it, which fails
+# while Pages is not set up for the repository.
+url: https://kodymoodley.github.io
+baseurl: /dip
