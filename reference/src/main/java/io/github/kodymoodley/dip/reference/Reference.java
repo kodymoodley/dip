@@ -7,8 +7,11 @@ import java.util.Map;
 import java.util.Set;
 import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.model.OWLAxiom;
+import org.semanticweb.owlapi.model.OWLClassAssertionAxiom;
 import org.semanticweb.owlapi.model.OWLClassExpression;
+import org.semanticweb.owlapi.model.OWLDataFactory;
 import org.semanticweb.owlapi.model.OWLNamedIndividual;
+import org.semanticweb.owlapi.model.OWLObjectPropertyAssertionAxiom;
 import org.semanticweb.owlapi.model.OWLOntology;
 
 /// The reference reasoner's answers for one ontology, so that the library's tests can compare
@@ -52,6 +55,29 @@ public final class Reference {
   /// @throws IllegalArgumentException if the name is not one of these
   public boolean entailsDefault(String closure, OWLClassExpression sub, OWLClassExpression sup) {
     return reasoner.entailsDefault(closure, sub, sup);
+  }
+
+  /// Whether the axiom follows in the closure with the given name: for a `SubClassOf`,
+  /// `EquivalentClasses` or `DisjointClasses` axiom, whether every default it gives when it is
+  /// defeasible follows; for `ClassAssertion(C a)`, whether `C(a)` follows in every extension;
+  /// and for `ObjectPropertyAssertion(r a b)`, the same for `r value b`.
+  ///
+  /// @throws IllegalArgumentException if the name or the type of axiom is not supported
+  public boolean entails(String closure, OWLAxiom axiom) {
+    OWLDataFactory df = OWLManager.getOWLDataFactory();
+    return switch (axiom) {
+      case OWLClassAssertionAxiom a ->
+          entailsInstanceInEveryExtension(
+              closure, a.getIndividual().asOWLNamedIndividual(), a.getClassExpression());
+      case OWLObjectPropertyAssertionAxiom a ->
+          entailsInstanceInEveryExtension(
+              closure,
+              a.getSubject().asOWLNamedIndividual(),
+              df.getOWLObjectHasValue(a.getProperty(), a.getObject()));
+      default ->
+          KnowledgeBase.toDefaults(axiom, df).stream()
+              .allMatch(d -> entailsDefault(closure, d.antecedent(), d.consequent()));
+    };
   }
 
   /// The number of distinct extensions of the assertions in the closure with the given name:

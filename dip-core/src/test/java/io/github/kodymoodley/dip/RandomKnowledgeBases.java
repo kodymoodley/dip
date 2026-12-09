@@ -218,6 +218,30 @@ final class RandomKnowledgeBases {
         : concept(random);
   }
 
+  /// A random question about classes for `kb`, written as one axiom: `SubClassOf`, or
+  /// `EquivalentClasses` or `DisjointClasses` of two classes, or `DisjointClasses` of three.
+  static OWLAxiom classQuestion(Random random, KnowledgeBase kb) {
+    OWLClassExpression first = leftSide(random, kb);
+    OWLClassExpression second = rightSide(random, kb);
+    return switch (random.nextInt(4)) {
+      case 0 -> DF.getOWLSubClassOfAxiom(first, second);
+      case 1 -> DF.getOWLEquivalentClassesAxiom(first, second);
+      case 2 -> DF.getOWLDisjointClassesAxiom(first, second);
+      default -> DF.getOWLDisjointClassesAxiom(first, second, concept(random));
+    };
+  }
+
+  /// A random question about one of `individuals` for `kb`, written as one axiom: a class
+  /// assertion, or a role assertion that links it to one of the individuals of
+  /// [#mixedWithAssertions] and [#linked].
+  static OWLAxiom individualQuestion(
+      Random random, List<OWLNamedIndividual> individuals, KnowledgeBase kb) {
+    OWLNamedIndividual subject = pick(random, individuals);
+    return random.nextBoolean()
+        ? DF.getOWLClassAssertionAxiom(rightSide(random, kb), subject)
+        : DF.getOWLObjectPropertyAssertionAxiom(ROLE, subject, pick(random, INDIVIDUALS));
+  }
+
   /// One of the items, chosen at random.
   static <T> T pick(Random random, List<T> items) {
     return items.get(random.nextInt(items.size()));

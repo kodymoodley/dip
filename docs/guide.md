@@ -43,6 +43,20 @@ roles, the order matters, and there can be several extensions. `entailsInstanceI
 is the usual answer; `entailsInstanceInSomeExtension` and `extensions` help to explain it. See
 [the specification](algorithms.md), Section 7.
 
+`entails(closure, axiom)` asks any of these questions as one OWLAPI axiom:
+
+```java
+// Are penguins, kiwis and ostriches typically disjoint, in lexicographic closure?
+reasoner.entails(Closure.LEXICOGRAPHIC, df.getOWLDisjointClassesAxiom(penguin, kiwi, ostrich));
+// Does Tweety presumably not fly, in rational closure?
+reasoner.entails(
+    Closure.RATIONAL, df.getOWLClassAssertionAxiom(df.getOWLObjectComplementOf(flies), tweety));
+```
+
+It takes `SubClassOf`, `EquivalentClasses` and `DisjointClasses` axioms, which ask whether
+every default the axiom would give as a defeasible axiom follows, and `ClassAssertion` and
+`ObjectPropertyAssertion` axioms, which ask about the individual in every extension.
+
 `DefeasibleReasoner.of(knowledgeBase, reasonerFactory)` uses another OWL reasoner instead of
 HermiT.
 

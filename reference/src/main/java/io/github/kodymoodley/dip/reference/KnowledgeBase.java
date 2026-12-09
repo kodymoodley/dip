@@ -70,7 +70,10 @@ record KnowledgeBase(Set<OWLAxiom> strict, List<Default> defaults, Set<OWLAxiom>
                     .orElse(false));
   }
 
-  private static List<Default> toDefaults(OWLAxiom axiom, OWLDataFactory df) {
+  /// The defaults a defeasible class axiom gives.
+  ///
+  /// @throws IllegalArgumentException for an axiom of any other type
+  static List<Default> toDefaults(OWLAxiom axiom, OWLDataFactory df) {
     return switch (axiom) {
       case OWLSubClassOfAxiom s -> List.of(new Default(s.getSubClass(), s.getSuperClass()));
       case OWLDisjointClassesAxiom d ->

@@ -28,6 +28,7 @@ This document says what the rewritten reasoner must compute. Each part names the
   - `DisjointClasses(C₁ … Cₙ)` gives the default Cᵢ ⊔ Cⱼ ⊑~ ¬(Cᵢ ⊓ Cⱼ) for each pair i < j. One pair holds when no element is both a least Cᵢ-element and a least Cⱼ-element (Definition 54, Lemma 23). This is weaker than Cᵢ ⊑~ ¬Cⱼ: preferential closure does not derive Cᵢ ⊑~ ¬Cⱼ from it (case `defeasible-disjoint-equivalent`). The default's rank is rank(Cᵢ ⊔ Cⱼ), the lower of rank(Cᵢ) and rank(Cⱼ). So rational closure derives Cᵢ ⊑~ ¬Cⱼ when rank(Cᵢ) ≤ rank(Cⱼ), and may not when rank(Cᵢ) is higher.
   - `EquivalentClasses(C₁ … Cₙ)` gives the one default C₁ ⊔ … ⊔ Cₙ ⊑~ C₁ ⊓ … ⊓ Cₙ. It holds when the least Cᵢ-elements are the same for every i (Definition 53), which is the same as Cᵢ ⊑~ Cⱼ for every i and j.
   - Each axiom, or each pair for disjointness, is one default, so lexicographic closure counts it once.
+  - OWLAPI changes these axioms when it reads or makes them, and DIP reads the axiom as OWLAPI holds it. OWLAPI keeps each class once, so `EquivalentClasses(C C)` becomes `EquivalentClasses(C)`, which gives C ⊑~ C; that default always holds. OWLAPI writes `DisjointClasses(C C)` as `DisjointClasses(owl:Thing C)`, which gives ⊤ ⊑~ ¬C rather than C ⊑~ ¬C. DIP cannot tell the two apart, so it does not try (found 2026-12-09).
   - Any other defeasible axiom type is rejected with a clear error that names the axiom.
 - Every other logical TBox or RBox axiom is strict. Class and property assertions form the ABox.
 

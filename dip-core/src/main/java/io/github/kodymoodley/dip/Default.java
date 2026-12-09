@@ -1,9 +1,14 @@
 package io.github.kodymoodley.dip;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClassExpression;
+import org.semanticweb.owlapi.model.OWLDisjointClassesAxiom;
+import org.semanticweb.owlapi.model.OWLEquivalentClassesAxiom;
 import org.semanticweb.owlapi.model.OWLSubClassOfAxiom;
 
 /// A default `antecedent ⊑~ consequent`: a typical instance of the antecedent is an instance of
@@ -41,16 +46,46 @@ public record Default(OWLClassExpression antecedent, OWLClassExpression conseque
   /// `C1 ⊔ … ⊔ Cn ⊑~ C1 ⊓ … ⊓ Cn` (docs/algorithms.md, Section 2). It holds when the typical
   /// instances of every class are the same.
   ///
-  /// @param classes the classes, at least two
+  /// One class is allowed, because OWLAPI keeps each class of an `EquivalentClasses` axiom once,
+  /// so `EquivalentClasses(C C)` has the one class C. It gives `C ⊑~ C`, which always holds.
+  ///
+  /// @param classes the classes, at least one
   /// @return the default
   /// @throws NullPointerException if `classes` or a class is null
-  /// @throws IllegalArgumentException if there are fewer than two classes
+  /// @throws IllegalArgumentException if there are no classes
   public static Default forEquivalentClasses(List<? extends OWLClassExpression> classes) {
     List<OWLClassExpression> operands = List.copyOf(classes);
-    if (operands.size() < 2) {
-      throw new IllegalArgumentException("Equivalence needs at least two classes: " + operands);
+    if (operands.isEmpty()) {
+      throw new IllegalArgumentException("Equivalence needs at least one class");
     }
     return new Default(Concepts.or(operands), Concepts.and(operands));
+  }
+
+  /// The defaults that a class axiom gives when it is defeasible (docs/algorithms.md,
+  /// Section 2): one for `SubClassOf` and for `EquivalentClasses`, and one for each pair of
+  /// classes for `DisjointClasses`. The axiom's annotations play no part.
+  ///
+  /// @return the defaults, or nothing for an axiom of any other type
+  static Optional<List<Default>> forClassAxiom(OWLAxiom axiom) {
+    return switch (axiom) {
+      case OWLSubClassOfAxiom s ->
+          Optional.of(List.of(new Default(s.getSubClass(), s.getSuperClass())));
+      case OWLDisjointClassesAxiom d -> Optional.of(forEachPair(d.getOperandsAsList()));
+      case OWLEquivalentClassesAxiom e ->
+          Optional.of(List.of(forEquivalentClasses(e.getOperandsAsList())));
+      default -> Optional.empty();
+    };
+  }
+
+  /// [#forDisjointClasses] for each pair of the classes, each pair once.
+  private static List<Default> forEachPair(List<OWLClassExpression> classes) {
+    List<Default> pairs = new ArrayList<>();
+    for (int i = 0; i < classes.size(); i++) {
+      for (int j = i + 1; j < classes.size(); j++) {
+        pairs.add(forDisjointClasses(classes.get(i), classes.get(j)));
+      }
+    }
+    return List.copyOf(pairs);
   }
 
   /// The materialisation `¬antecedent ⊔ consequent` (docs/algorithms.md, Section 1).

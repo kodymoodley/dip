@@ -12,11 +12,8 @@ import org.semanticweb.owlapi.model.AxiomType;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAnnotationProperty;
 import org.semanticweb.owlapi.model.OWLAxiom;
-import org.semanticweb.owlapi.model.OWLDisjointClassesAxiom;
-import org.semanticweb.owlapi.model.OWLEquivalentClassesAxiom;
 import org.semanticweb.owlapi.model.OWLLogicalAxiom;
 import org.semanticweb.owlapi.model.OWLOntology;
-import org.semanticweb.owlapi.model.OWLSubClassOfAxiom;
 import org.semanticweb.owlapi.model.parameters.Imports;
 
 /// A defeasible knowledge base K = ⟨T, D, A⟩ (docs/algorithms.md, Section 1).
@@ -113,16 +110,8 @@ public record KnowledgeBase(
     // same on every run.
     for (OWLLogicalAxiom axiom : ontology.logicalAxioms(Imports.INCLUDED).sorted().toList()) {
       if (isDefeasible(axiom)) {
-        switch (axiom) {
-          case OWLSubClassOfAxiom s ->
-              defaults.add(new Default(s.getSubClass(), s.getSuperClass()));
-          // walkAllPairwise gives every pair once; walkPairwise gives only neighbouring pairs.
-          case OWLDisjointClassesAxiom d ->
-              defaults.addAll(d.walkAllPairwise(Default::forDisjointClasses));
-          case OWLEquivalentClassesAxiom e ->
-              defaults.add(Default.forEquivalentClasses(e.getOperandsAsList()));
-          default -> unsupported.add(axiom);
-        }
+        Default.forClassAxiom(axiom)
+            .ifPresentOrElse(defaults::addAll, () -> unsupported.add(axiom));
       } else if (isAssertion(axiom)) {
         assertions.add(axiom);
       } else {

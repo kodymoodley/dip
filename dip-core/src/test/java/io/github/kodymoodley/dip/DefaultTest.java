@@ -57,9 +57,39 @@ class DefaultTest {
             new Default(or(cls("A"), cls("B"), cls("C")), Owl.and(cls("A"), cls("B"), cls("C"))));
   }
 
+  /// OWLAPI keeps `EquivalentClasses(Bird Bird)` as an axiom with the one class Bird.
   @Test
-  void equivalenceOfFewerThanTwoClassesIsRejected() {
-    assertThatIllegalArgumentException()
-        .isThrownBy(() -> Default.forEquivalentClasses(List.of(cls("A"))));
+  void equivalenceOfOneClassIsTheDefaultThatAlwaysHolds() {
+    assertThat(Default.forEquivalentClasses(List.of(BIRD))).isEqualTo(new Default(BIRD, BIRD));
+  }
+
+  @Test
+  void equivalenceOfNoClassesIsRejected() {
+    assertThatIllegalArgumentException().isThrownBy(() -> Default.forEquivalentClasses(List.of()));
+  }
+
+  @Test
+  void aDisjointClassesAxiomGivesOneDefaultForEachPairOnce() {
+    OWLClass penguin = cls("Penguin");
+    assertThat(
+            Default.forClassAxiom(Owl.DF.getOWLDisjointClassesAxiom(BIRD, FLIES, penguin))
+                .orElseThrow())
+        .containsExactlyInAnyOrder(
+            Default.forDisjointClasses(BIRD, FLIES),
+            Default.forDisjointClasses(BIRD, penguin),
+            Default.forDisjointClasses(FLIES, penguin));
+  }
+
+  @Test
+  void aSubClassOfAxiomGivesItsDefault() {
+    assertThat(Default.forClassAxiom(sub(BIRD, FLIES)).orElseThrow())
+        .containsExactly(new Default(BIRD, FLIES));
+  }
+
+  @Test
+  void anAxiomThatIsNotAClassAxiomGivesNoDefaults() {
+    assertThat(
+            Default.forClassAxiom(Owl.DF.getOWLClassAssertionAxiom(BIRD, Owl.individual("tweety"))))
+        .isEmpty();
   }
 }
