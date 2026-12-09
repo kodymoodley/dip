@@ -227,6 +227,18 @@ class KnowledgeBaseTest {
       assertThat(kb.defaults()).containsExactly(new Default(Owl.or(A, B, C), Owl.and(A, B, C)));
     }
 
+    /// OWLAPI reads `EquivalentClasses(A A)` as an axiom with the one class A.
+    @Test
+    void equivalenceOfAClassWithItselfGivesTheDefaultThatAlwaysHolds() {
+      var kb =
+          KnowledgeBase.from(
+              ontology(
+                  """
+                  EquivalentClasses(Annotation(dip:defeasible "true"^^xsd:boolean) :A :A)
+                  """));
+      assertThat(kb.defaults()).containsExactly(new Default(A, A));
+    }
+
     @Test
     void theSameDefaultWithDifferentAnnotationsIsKeptOnce() {
       var kb =

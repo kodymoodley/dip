@@ -8,18 +8,22 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 import org.semanticweb.owlapi.model.OWLAxiom;
+import org.semanticweb.owlapi.model.OWLClassAssertionAxiom;
 import org.semanticweb.owlapi.model.OWLClassExpression;
+import org.semanticweb.owlapi.model.OWLIndividual;
 import org.semanticweb.owlapi.model.OWLNamedIndividual;
+import org.semanticweb.owlapi.model.OWLObjectPropertyAssertionAxiom;
 import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
 
 /// Answers defeasible questions about a knowledge base: the ranking of its defaults, the rank of
 /// a concept, whether a strict subsumption `C ⊑ D` or a default `C ⊑~ D` follows in each
 /// closure (docs/algorithms.md, Sections 4 to 6), and what follows about individuals
-/// (Section 7).
+/// (Section 7). [#entails] asks any of these questions as one axiom.
 ///
 /// Every answer is reduced to classical checks, made by an OWL reasoner. HermiT is used unless
 /// another reasoner is given. Any reasoner that is sound and complete for the ontology's
@@ -294,6 +298,55 @@ public final class DefeasibleReasoner implements AutoCloseable {
         .anyMatch(extension -> ranked.entailsInstance(extension, individual, concept));
   }
 
+  /// Whether the axiom follows in the given closure, asked the usual way for its type:
+  ///
+  /// - `SubClassOf`, `EquivalentClasses` and `DisjointClasses`: whether every default follows
+  ///   that the axiom gives when it is defeasible (docs/algorithms.md, Section 2), as with
+  ///   [#entailsDefault]. `SubClassOf(C D)` asks about the default `C ⊑~ D`, and
+  ///   `DisjointClasses(C D E)` about one default for each pair of classes.
+  /// - `ClassAssertion(C a)`: whether `a` is presumably an instance of `C`, as with
+  ///   [#entailsInstanceInEveryExtension].
+  /// - `ObjectPropertyAssertion(r a b)`: the same for the concept `r value b`, which holds for
+  ///   `a` exactly when the assertion does.
+  ///
+  /// The axiom's annotations play no part. The question is the axiom as OWLAPI holds it, and
+  /// OWLAPI changes some axioms when it makes them: it keeps each class of an n-ary axiom once,
+  /// and it writes `DisjointClasses(C C)` as `DisjointClasses(owl:Thing C)`.
+  ///
+  /// @param closure the closure to use; not preferential closure for an assertion
+  /// @param axiom the question
+  /// @return true if the axiom follows
+  /// @throws NullPointerException if an argument is null
+  /// @throws IllegalArgumentException if the axiom is of another type, if an assertion names an
+  ///     anonymous individual, or for [Closure#PREFERENTIAL] with an assertion
+  /// @throws IllegalStateException if the knowledge base is inconsistent or the reasoner is closed
+  /// @throws ReasonerFailureException if the OWL reasoner fails
+  public boolean entails(Closure closure, OWLAxiom axiom) {
+    Objects.requireNonNull(closure, "closure");
+    Objects.requireNonNull(axiom, "axiom");
+    Optional<List<Default>> defaults = Default.forClassAxiom(axiom);
+    if (defaults.isPresent()) {
+      return defaults.orElseThrow().stream()
+          .allMatch(d -> entailsDefault(closure, d.antecedent(), d.consequent()));
+    }
+    return switch (axiom) {
+      case OWLClassAssertionAxiom a ->
+          entailsInstanceInEveryExtension(
+              closure, named(a.getIndividual(), axiom), a.getClassExpression());
+      case OWLObjectPropertyAssertionAxiom a ->
+          entailsInstanceInEveryExtension(
+              closure,
+              named(a.getSubject(), axiom),
+              Concepts.factory()
+                  .getOWLObjectHasValue(a.getProperty(), named(a.getObject(), axiom)));
+      default ->
+          throw new IllegalArgumentException(
+              "Only SubClassOf, EquivalentClasses, DisjointClasses, ClassAssertion and"
+                  + " ObjectPropertyAssertion axioms can be asked: "
+                  + axiom);
+    };
+  }
+
   /// The distinct extensions of the assertions in the given closure (docs/algorithms.md,
   /// Section 7). Each one holds the assertions of the knowledge base and, for each individual
   /// named in them that gets defaults, the assertion that it satisfies their materialisations.
@@ -431,6 +484,13 @@ public final class DefeasibleReasoner implements AutoCloseable {
       boolean independent,
       List<Set<OWLAxiom>> clusters,
       Map<OWLNamedIndividual, Set<OWLAxiom>> clusterOf) {}
+
+  private static OWLNamedIndividual named(OWLIndividual individual, OWLAxiom axiom) {
+    if (individual.isAnonymous()) {
+      throw new IllegalArgumentException("The question names an anonymous individual: " + axiom);
+    }
+    return individual.asOWLNamedIndividual();
+  }
 
   private static void requireClosureForIndividuals(Closure closure) {
     if (!closure.appliesToIndividuals()) {

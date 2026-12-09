@@ -9,6 +9,7 @@ import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClassExpression;
 import org.semanticweb.owlapi.model.OWLNamedIndividual;
 
@@ -71,6 +72,14 @@ class ReferenceComparisonTest {
                 .isEqualTo(reference.entailsDefault(TestCases.nameOf(closure), sub, sup));
           }
         }
+        // A separate source of random numbers, so that the questions above stay the same.
+        OWLAxiom question = RandomKnowledgeBases.classQuestion(new Random(~seed), kb);
+        for (Closure closure : Closure.values()) {
+          softly
+              .assertThat(reasoner.entails(closure, question))
+              .as("%s in %s", question, closure)
+              .isEqualTo(reference.entails(TestCases.nameOf(closure), question));
+        }
       }
     }
     softly.assertAll();
@@ -98,6 +107,13 @@ class ReferenceComparisonTest {
               .assertThat(reasoner.extensions(closure))
               .as("extensions in %s", closure)
               .hasSize(reference.extensionCount(name));
+          // A separate source of random numbers, so that the questions below stay the same.
+          OWLAxiom question =
+              RandomKnowledgeBases.individualQuestion(new Random(~seed), individuals, kb);
+          softly
+              .assertThat(reasoner.entails(closure, question))
+              .as("%s in %s", question, closure)
+              .isEqualTo(reference.entails(name, question));
           for (int q = 0; q < QUERIES; q++) {
             OWLNamedIndividual individual = RandomKnowledgeBases.pick(random, individuals);
             OWLClassExpression concept = RandomKnowledgeBases.rightSide(random, kb);
