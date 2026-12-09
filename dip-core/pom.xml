@@ -63,6 +63,14 @@
           <doclint>all</doclint>
           <failOnWarnings>true</failOnWarnings>
           <quiet>true</quiet>
+          <!-- The front page of the API documentation. JDK 23 and later read it as Markdown. -->
+          <overview>${project.basedir}/src/main/javadoc/overview.md</overview>
+          <doctitle>DIP ${project.version} API</doctitle>
+          <windowtitle>DIP ${project.version} API</windowtitle>
+          <additionalOptions>
+            <!-- Colours the Java code in examples. -->
+            <additionalOption>--syntax-highlight</additionalOption>
+          </additionalOptions>
         </configuration>
         <executions>
           <execution>

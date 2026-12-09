@@ -1,6 +1,6 @@
 # DIP reasoning: specification
 
-This document says what the rewritten reasoner must compute. Each part names the paper definition it follows. Where the papers leave a choice open, the choice is marked **Decision** and listed again at the end. Where the legacy code differs, see [audit.md](audit.md).
+This document says what the rewritten reasoner must compute. Each part names the paper definition it follows. Where the papers leave a choice open, the choice is marked **Decision** and listed again at the end. Where the legacy code differs, see [audit.md](https://github.com/kodymoodley/dip/blob/main/docs/audit.md).
 
 ## Sources
 
