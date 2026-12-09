@@ -12,15 +12,31 @@ be built on top of the library later.
 
 ## Status
 
-Work in progress. Nothing is released yet. The library (`dip-core`) and the command-line tool
-(`dip-cli`) are complete and tested; the first release is being prepared.
+Version 0.1.0 is the first release. The library and the command-line tool are complete and
+tested; the API may still change before version 1.0.
+
+## Installing
+
+DIP needs Java 25 or later.
+
+- **Command-line tool:** download `dip.jar` from the
+  [releases page](https://github.com/kodymoodley/dip/releases). It holds everything it needs.
+- **Library:** add `dip-core` from Maven Central. It brings OWLAPI 5.5.1 and HermiT with it.
+
+  ```xml
+  <dependency>
+    <groupId>io.github.kodymoodley.dip</groupId>
+    <artifactId>dip-core</artifactId>
+    <version>0.1.0</version>
+  </dependency>
+  ```
 
 ## Quick start
 
-Build the command-line tool with `./mvnw package`, then ask a question about an ontology:
+Ask a question about an ontology:
 
 ```
-$ java -jar dip-cli/target/dip.jar entails birds.owl "Penguin SubClassOf HasWings"
+$ java -jar dip.jar entails birds.owl "Penguin SubClassOf HasWings"
 Penguin SubClassOf HasWings
   strict            no
   preferential      no
@@ -48,6 +64,8 @@ try (DefeasibleReasoner reasoner = DefeasibleReasoner.of(KnowledgeBase.from(onto
 - [Ranking file format](docs/ranking-format.md): the file a saved ranking is written to.
 - [API documentation](https://kodymoodley.github.io/dip/api/) of the library, made from its
   doc comments.
+- [Releasing](https://github.com/kodymoodley/dip/blob/main/docs/releasing.md): how a release is
+  published.
 - [Audit of the legacy plugin](https://github.com/kodymoodley/dip/blob/main/docs/audit.md):
   where the legacy plugin differs from the specification, and why.
 

@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd"
+         child.project.url.inherit.append.path="false">
   <modelVersion>4.0.0</modelVersion>
 
   <groupId>io.github.kodymoodley.dip</groupId>
   <artifactId>dip-parent</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.1.0</version>
   <packaging>pom</packaging>
 
   <name>DIP</name>
@@ -20,9 +21,22 @@
     </license>
   </licenses>
 
-  <scm>
+  <developers>
+    <developer>
+      <id>kodymoodley</id>
+      <name>Kody Moodley</name>
+      <url>https://github.com/kodymoodley</url>
+    </developer>
+  </developers>
+
+  <!-- The modules have the same project and source addresses as the parent, so these must not
+       have the module name added to them. -->
+  <scm child.scm.url.inherit.append.path="false"
+       child.scm.connection.inherit.append.path="false"
+       child.scm.developerConnection.inherit.append.path="false">
     <url>https://github.com/kodymoodley/dip</url>
     <connection>scm:git:https://github.com/kodymoodley/dip.git</connection>
+    <developerConnection>scm:git:git@github.com:kodymoodley/dip.git</developerConnection>
   </scm>
 
   <modules>
@@ -39,7 +53,7 @@
     <errorprone.version>2.53.0</errorprone.version>
     <nullaway.version>0.14.4</nullaway.version>
     <!-- A fixed time in every jar, so that building the same code twice gives the same jars. -->
-    <project.build.outputTimestamp>2026-12-08T00:00:00Z</project.build.outputTimestamp>
+    <project.build.outputTimestamp>2026-12-09T06:52:46Z</project.build.outputTimestamp>
   </properties>
 
   <dependencyManagement>
@@ -219,4 +233,62 @@
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <profile>
+      <!-- Publishes a release to Maven Central: ./mvnw -P release deploy, which the release
+           workflow runs when a version tag is pushed (see docs/releasing.md). It adds the source
+           jars and the signatures that Maven Central asks for. Only dip-parent and dip-core are
+           published; the other modules set skipPublishing. The signing key and its passphrase
+           come from the variables MAVEN_GPG_KEY and MAVEN_GPG_PASSPHRASE. -->
+      <id>release</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-source-plugin</artifactId>
+            <version>3.4.0</version>
+            <executions>
+              <execution>
+                <id>attach-sources</id>
+                <goals>
+                  <goal>jar-no-fork</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-gpg-plugin</artifactId>
+            <version>3.2.8</version>
+            <executions>
+              <execution>
+                <id>sign</id>
+                <goals>
+                  <goal>sign</goal>
+                </goals>
+                <configuration>
+                  <!-- Signs in Java, with the key from MAVEN_GPG_KEY, so no gpg program is
+                       needed. -->
+                  <signer>bc</signer>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.sonatype.central</groupId>
+            <artifactId>central-publishing-maven-plugin</artifactId>
+            <version>0.12.0</version>
+            <extensions>true</extensions>
+            <configuration>
+              <!-- The user token comes from the server with this id in Maven's settings.xml. -->
+              <publishingServerId>central</publishingServerId>
+              <autoPublish>true</autoPublish>
+              <waitUntil>published</waitUntil>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

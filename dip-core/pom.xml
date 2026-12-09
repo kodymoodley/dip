@@ -7,7 +7,7 @@
   <parent>
     <groupId>io.github.kodymoodley.dip</groupId>
     <artifactId>dip-parent</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.1.0</version>
   </parent>
 
   <artifactId>dip-core</artifactId>
@@ -53,6 +53,16 @@
   </dependencies>
 
   <build>
+    <resources>
+      <!-- DIP's licence, in the jar as META-INF/LICENSE. -->
+      <resource>
+        <directory>${project.basedir}/..</directory>
+        <includes>
+          <include>LICENSE</include>
+        </includes>
+        <targetPath>META-INF</targetPath>
+      </resource>
+    </resources>
     <plugins>
       <plugin>
         <!-- javac does not check doc comments. This builds them in every verify and fails on any
@@ -78,6 +88,13 @@
             <phase>verify</phase>
             <goals>
               <goal>javadoc-no-fork</goal>
+            </goals>
+          </execution>
+          <execution>
+            <!-- The docs jar that Maven Central asks for, and that javadoc.io shows. -->
+            <id>attach-docs</id>
+            <goals>
+              <goal>jar</goal>
             </goals>
           </execution>
         </executions>

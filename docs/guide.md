@@ -86,15 +86,17 @@ fingerprint of the knowledge base, and `load` refuses a ranking saved for a diff
 
 ## Using the command-line tool
 
-Build it with `./mvnw package`, which makes `dip-cli/target/dip.jar`, a single jar that holds
-everything the tool needs, together with the licences of the libraries in it. Then:
+Download `dip.jar` from the [releases page](https://github.com/kodymoodley/dip/releases), or
+build it with `./mvnw package`, which makes `dip-cli/target/dip.jar`. It is a single jar that
+holds everything the tool needs, together with the licences of the libraries in it. It needs
+Java 25 or later. Then:
 
 ```sh
-java -jar dip-cli/target/dip.jar rank birds.owl
-java -jar dip-cli/target/dip.jar entails birds.owl "Penguin SubClassOf not Flies"
-java -jar dip-cli/target/dip.jar entails birds.owl "DisjointClasses: Penguin, Ostrich, Kiwi"
-java -jar dip-cli/target/dip.jar entails birds.owl "tweety Type not Flies"
-java -jar dip-cli/target/dip.jar instance birds.owl tweety "not Flies"
+java -jar dip.jar rank birds.owl
+java -jar dip.jar entails birds.owl "Penguin SubClassOf not Flies"
+java -jar dip.jar entails birds.owl "DisjointClasses: Penguin, Ostrich, Kiwi"
+java -jar dip.jar entails birds.owl "tweety Type not Flies"
+java -jar dip.jar instance birds.owl tweety "not Flies"
 ```
 
 ```
