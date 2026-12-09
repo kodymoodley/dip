@@ -1,0 +1,6 @@
+# Settings for the documentation website, which .github/workflows/docs.yml builds with Jekyll.
+# The README is the front page, and links between the Markdown pages are turned into links
+# between the HTML pages.
+title: DIP
+description: Defeasible reasoning for OWL ontologies
+theme: jekyll-theme-primer

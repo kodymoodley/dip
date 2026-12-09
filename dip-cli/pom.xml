@@ -56,7 +56,74 @@
   </dependencies>
 
   <build>
+    <!-- dip.jar holds many libraries, so it carries their licences: DIP's own licence as LICENSE,
+         a list of the bundled libraries and their licences as THIRD-PARTY.txt, and the licence
+         texts in META-INF/licenses (see META-INF/licenses/README.txt). -->
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+      </resource>
+      <resource>
+        <directory>${project.basedir}/..</directory>
+        <includes>
+          <include>LICENSE</include>
+        </includes>
+      </resource>
+      <resource>
+        <directory>${project.build.directory}/bundled-licences</directory>
+      </resource>
+    </resources>
     <plugins>
+      <plugin>
+        <!-- Writes THIRD-PARTY.txt: each bundled library, its version and its licence, read from
+             the library's pom. The build fails if a library names no licence. -->
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>license-maven-plugin</artifactId>
+        <version>2.10.1</version>
+        <executions>
+          <execution>
+            <id>list-bundled-libraries</id>
+            <goals>
+              <goal>add-third-party</goal>
+            </goals>
+            <configuration>
+              <outputDirectory>${project.build.directory}/bundled-licences</outputDirectory>
+              <excludedScopes>test,provided,system</excludedScopes>
+              <excludedGroups>io\.github\.kodymoodley\.dip</excludedGroups>
+              <failOnMissing>true</failOnMissing>
+              <overrideUrl>file:///${project.basedir}/src/license/override-THIRD-PARTY.properties</overrideUrl>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <!-- Copies the licence and notice files that each bundled library ships into
+             META-INF/licenses/<library>/, so that they do not overwrite each other in dip.jar. -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <version>3.11.0</version>
+        <executions>
+          <execution>
+            <id>copy-bundled-licences</id>
+            <phase>generate-resources</phase>
+            <goals>
+              <goal>unpack-dependencies</goal>
+            </goals>
+            <configuration>
+              <includeScope>runtime</includeScope>
+              <excludeGroupIds>io.github.kodymoodley.dip</excludeGroupIds>
+              <includes>META-INF/LICENSE*,META-INF/NOTICE*,META-INF/*-LICENSE,gnu/getopt/COPYING.LIB</includes>
+              <outputDirectory>${project.build.directory}/bundled-licences/META-INF/licenses</outputDirectory>
+              <useSubDirectoryPerArtifact>true</useSubDirectoryPerArtifact>
+              <stripVersion>true</stripVersion>
+              <stripType>true</stripType>
+              <fileMappers>
+                <org.codehaus.plexus.components.io.filemappers.FlattenFileMapper/>
+              </fileMappers>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
       <plugin>
         <!-- Builds target/dip.jar, which holds the tool and everything it needs:
              java -jar dip-cli/target/dip.jar help -->
@@ -101,8 +168,7 @@
                 </transformer>
                 <!-- OWLAPI finds its parsers and writers through these service files. -->
                 <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
-                <!-- Keeps one Apache licence and merges the NOTICE files of the bundled jars. -->
-                <transformer implementation="org.apache.maven.plugins.shade.resource.ApacheLicenseResourceTransformer"/>
+                <!-- Merges the NOTICE files of the bundled jars into META-INF/NOTICE. -->
                 <transformer implementation="org.apache.maven.plugins.shade.resource.ApacheNoticeResourceTransformer"/>
                 <!-- Two Axiom jars each describe themselves in this file; keep both descriptions. -->
                 <transformer implementation="org.apache.maven.plugins.shade.resource.XmlAppendingTransformer">
@@ -123,6 +189,12 @@
                     <exclude>META-INF/maven/**</exclude>
                     <exclude>META-INF/MANIFEST.MF</exclude>
                     <exclude>META-INF/DEPENDENCIES</exclude>
+                    <!-- Each jar's licence files have the same names. They are kept instead in
+                         META-INF/licenses/<library>/ (see copy-bundled-licences). -->
+                    <exclude>META-INF/LICENSE</exclude>
+                    <exclude>META-INF/LICENSE.txt</exclude>
+                    <exclude>META-INF/LICENSE.md</exclude>
+                    <exclude>META-INF/NOTICE.md</exclude>
                     <exclude>META-INF/proguard/**</exclude>
                   </excludes>
                 </filter>
