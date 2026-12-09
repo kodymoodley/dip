@@ -1,11 +1,9 @@
 package io.github.kodymoodley.dip.cli;
 
 import io.github.kodymoodley.dip.Closure;
-import io.github.kodymoodley.dip.DefeasibleReasoner;
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.model.OWLClassExpression;
@@ -13,7 +11,6 @@ import org.semanticweb.owlapi.model.OWLNamedIndividual;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Model.CommandSpec;
-import picocli.CommandLine.ParameterException;
 import picocli.CommandLine.Parameters;
 import picocli.CommandLine.Spec;
 
@@ -24,7 +21,9 @@ import picocli.CommandLine.Spec;
       "Answers whether an individual is an instance of a class: strictly, and presumably in"
           + " each closure except preferential closure, which has no procedure for individuals.",
       "Names can be written as short names, as prefixed names such as a:tweety, or as full IRIs"
-          + " in angle brackets.",
+          + " in angle brackets. The entails command asks the same question written as one"
+          + " axiom, 'tweety Type not Flies', and also takes role assertions such as"
+          + " 'kody friendOf john'.",
       "The defaults give each individual in turn what holds for it. When individuals are linked"
           + " by roles, the order matters and there can be several outcomes, called extensions."
           + " The usual answer is the one that holds in every extension. The work grows quickly"
@@ -53,34 +52,13 @@ final class InstanceCommand implements Callable<Integer> {
 
   @Override
   public Integer call() throws IOException {
-    for (Closure closure : Closure.values()) {
-      if (!closure.appliesToIndividuals() && closures.named(closure)) {
-        throw new ParameterException(
-            spec.commandLine(),
-            "The "
-                + ClosureNames.label(closure)
-                + " closure has no procedure for questions about individuals;"
-                + " choose another closure");
-      }
-    }
+    Set<Closure> chosen = closures.chosenForIndividuals(spec.commandLine());
     KnowledgeBaseOptions.Input input = options.read();
     OWLNamedIndividual individual = input.syntax().individual(individualName);
     OWLClassExpression concept = input.syntax().classExpression(className);
     try (var reasoner =
         options.openConsistentReasoner(input.knowledgeBase(), spec.commandLine().getErr())) {
-      List<List<String>> rows = new ArrayList<>();
-      rows.add(List.of("", "in every extension", "in some extension"));
-      String strict = Table.yesOrNo(reasoner.entailsInstance(individual, concept));
-      rows.add(List.of("strict", strict, strict));
-      EnumSet<Closure> forIndividuals = EnumSet.noneOf(Closure.class);
-      for (Closure closure : Closure.values()) {
-        if (closure.appliesToIndividuals()) {
-          forIndividuals.add(closure);
-        }
-      }
-      for (Closure closure : closures.chosen(forIndividuals)) {
-        rows.add(answers(reasoner, closure, individual, concept));
-      }
+      List<List<String>> rows = Answers.forIndividual(reasoner, chosen, individual, concept);
       spec.commandLine()
           .getOut()
           .println(
@@ -92,16 +70,5 @@ final class InstanceCommand implements Callable<Integer> {
       Table.print(spec.commandLine().getOut(), rows);
     }
     return 0;
-  }
-
-  private static List<String> answers(
-      DefeasibleReasoner reasoner,
-      Closure closure,
-      OWLNamedIndividual individual,
-      OWLClassExpression concept) {
-    return List.of(
-        ClosureNames.label(closure),
-        Table.yesOrNo(reasoner.entailsInstanceInEveryExtension(closure, individual, concept)),
-        Table.yesOrNo(reasoner.entailsInstanceInSomeExtension(closure, individual, concept)));
   }
 }

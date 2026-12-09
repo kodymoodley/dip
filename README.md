@@ -116,6 +116,8 @@ everything the tool needs. Then:
 ```sh
 java -jar dip-cli/target/dip.jar rank birds.owl
 java -jar dip-cli/target/dip.jar entails birds.owl "Penguin SubClassOf not Flies"
+java -jar dip-cli/target/dip.jar entails birds.owl "DisjointClasses: Penguin, Ostrich, Kiwi"
+java -jar dip-cli/target/dip.jar entails birds.owl "tweety Type not Flies"
 java -jar dip-cli/target/dip.jar instance birds.owl tweety "not Flies"
 ```
 
@@ -131,9 +133,15 @@ Penguin SubClassOf HasWings
 ```
 
 - Questions and answers are written as Protégé writes axioms, in Manchester syntax with the
-  short names of the ontology. `entails` takes `C SubClassOf D` (do typical instances of C
-  belong to D?), `C EquivalentTo D` and `C DisjointWith D`. The keyword can be written in any
-  capitalisation.
+  short names of the ontology. `entails` takes one axiom:
+  - `C SubClassOf D` (do typical instances of C belong to D?), `C EquivalentTo D` and
+    `C DisjointWith D`, where C and D can be any class expressions;
+  - `EquivalentClasses: C, D, E` and `DisjointClasses: C, D, E` for more than two classes. The
+    answer is yes when every default the axiom stands for follows;
+  - `a Type C` (does the individual a belong to C?) and `a r b` (is a linked to b by the
+    object property r?). These are answered like `instance a C` and `instance a "r value b"`.
+
+  The keywords can be written in any capitalisation.
 - When two entities of the same kind have the same short name, write a prefixed name with a
   prefix that the ontology file declares, such as `a:Bird`, or the full IRI in angle brackets,
   such as `<http://example.org/a#Bird>`. The tool refuses the short name and lists the ways to
@@ -143,15 +151,18 @@ Penguin SubClassOf HasWings
   with its line and column. Otherwise every parser is tried, and a file that only the OBO parser
   accepts is refused, because that parser also accepts files that are cut off. A file with no
   axioms is refused too, and so is an ontology whose imports cannot be loaded.
-- Questions about individuals take longer as the ontology names more individuals: the work
-  about doubles with each individual more, whether or not they are linked by roles.
+- Questions about individuals take longer as more individuals are linked to each other by
+  role assertions: the work grows quickly with the number of individuals in a linked group.
+  Individuals that are not linked are handled one group at a time and cost little. When the
+  ontology uses nominals (`{a}` or `r value a`), all individuals form one group.
 - `dip COMMAND --help` describes each command.
 - Every closure is answered unless you choose some with `--closure` (`-c`), for example
   `-c rational -c lexicographic`. The `strict` line says whether the answer follows without
   defaults.
-- `instance` gives, for each closure, whether the answer holds in every extension of the
-  assertions, which is the usual answer, and whether it holds in at least one.
-  Preferential closure has no procedure for individuals.
+- For a question about an individual, from `instance` or from `entails`, the tool gives, for
+  each closure, whether the answer holds in every extension of the assertions, which is the
+  usual answer, and whether it holds in at least one. Preferential closure has no procedure for
+  individuals, so it is left out, and choosing it with `--closure` is an error.
 - `--ranking FILE` saves the ranking and uses it on later runs, so the ontology is not ranked
   every time. When the ontology changes, the tool notices, ranks it again and replaces the file.
   A file that is not a saved ranking is never overwritten.

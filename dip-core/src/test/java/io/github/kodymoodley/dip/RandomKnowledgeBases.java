@@ -127,15 +127,42 @@ final class RandomKnowledgeBases {
     return axioms;
   }
 
+  /// 2 to [#MAX_MIXED_DEFAULTS] defaults and 0 to 2 strict subclass axioms. Half the time, some
+  /// of the defaults come from one defeasible `EquivalentClasses` or `DisjointClasses` axiom over
+  /// two or three random concepts (docs/algorithms.md, Section 2), and a third of the time there
+  /// is also a strict one.
   private static List<OWLAxiom> mixedAxioms(Random random) {
     List<OWLAxiom> axioms = new ArrayList<>();
-    for (int i = 2 + random.nextInt(MAX_MIXED_DEFAULTS - 1); i > 0; i--) {
+    int defaults = 2 + random.nextInt(MAX_MIXED_DEFAULTS - 1);
+    if (random.nextBoolean()) {
+      // A DisjointClasses axiom over three classes gives three defaults, one for each pair.
+      int classes = defaults >= 3 && random.nextBoolean() ? 3 : 2;
+      axioms.add(naryClassAxiom(random, classes, Set.of(DEFEASIBLE)));
+      defaults -= classes == 3 ? 3 : 1;
+    }
+    for (int i = defaults; i > 0; i--) {
       axioms.add(DF.getOWLSubClassOfAxiom(concept(random), concept(random), Set.of(DEFEASIBLE)));
     }
     for (int i = random.nextInt(3); i > 0; i--) {
       axioms.add(DF.getOWLSubClassOfAxiom(concept(random), concept(random)));
     }
+    if (random.nextInt(3) == 0) {
+      axioms.add(naryClassAxiom(random, 2, Set.of()));
+    }
     return axioms;
+  }
+
+  /// `DisjointClasses` over `classes` random concepts, or, for two, `EquivalentClasses` half the
+  /// time.
+  private static OWLAxiom naryClassAxiom(
+      Random random, int classes, Set<OWLAnnotation> annotations) {
+    List<OWLClassExpression> operands = new ArrayList<>();
+    for (int i = 0; i < classes; i++) {
+      operands.add(concept(random));
+    }
+    return classes == 2 && random.nextBoolean()
+        ? DF.getOWLEquivalentClassesAxiom(operands, annotations)
+        : DF.getOWLDisjointClassesAxiom(operands, annotations);
   }
 
   private static OWLOntology create(List<OWLAxiom> axioms) {
