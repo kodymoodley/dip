@@ -3,7 +3,9 @@ package io.github.kodymoodley.dip.cli;
 import io.github.kodymoodley.dip.Default;
 import java.io.StringWriter;
 import java.io.Writer;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -11,8 +13,10 @@ import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.io.OWLParserException;
 import org.semanticweb.owlapi.manchestersyntax.renderer.ManchesterOWLSyntaxObjectRenderer;
 import org.semanticweb.owlapi.model.OWLClassExpression;
+import org.semanticweb.owlapi.model.OWLDataFactory;
 import org.semanticweb.owlapi.model.OWLNamedIndividual;
 import org.semanticweb.owlapi.model.OWLObject;
+import org.semanticweb.owlapi.model.OWLObjectProperty;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.util.ShortFormProvider;
 import org.semanticweb.owlapi.util.mansyntax.ManchesterOWLSyntaxParser;
@@ -23,11 +27,28 @@ import org.semanticweb.owlapi.util.mansyntax.ManchesterOWLSyntaxParser;
 /// Not thread-safe: the OWLAPI parser keeps state between calls.
 final class ManchesterSyntax {
 
-  /// A question about two classes: `SubClassOf`, `EquivalentTo` or `DisjointWith` between two
-  /// class expressions, as Protégé writes these axioms. The keyword can be written in any
-  /// capitalisation.
+  /// `SubClassOf`, `EquivalentTo` or `DisjointWith` between two class expressions, as Protégé
+  /// writes these axioms.
   private static final Pattern RELATION =
       Pattern.compile("\\s+(SubClassOf|EquivalentTo|DisjointWith)\\s+", Pattern.CASE_INSENSITIVE);
+
+  /// `EquivalentClasses:` or `DisjointClasses:` followed by a list of class expressions.
+  private static final Pattern LIST =
+      Pattern.compile("\\s*(EquivalentClasses|DisjointClasses)\\s*:(.*)", Pattern.CASE_INSENSITIVE);
+
+  /// `a Type C`: a class assertion.
+  private static final Pattern TYPE =
+      Pattern.compile("\\s*(\\S+)\\s+Type\\s+(.+)", Pattern.CASE_INSENSITIVE);
+
+  /// `a r b`: a role assertion, three names.
+  private static final Pattern ROLE = Pattern.compile("\\s*(\\S+)\\s+(\\S+)\\s+(\\S+)\\s*");
+
+  /// The forms a question can take, for messages.
+  private static final String FORMS =
+      "'C SubClassOf D', 'C EquivalentTo D', 'C DisjointWith D', 'EquivalentClasses: C1, C2, …',"
+          + " 'DisjointClasses: C1, C2, …', 'a Type C' or 'a r b'";
+
+  private static final OWLDataFactory FACTORY = OWLManager.getOWLDataFactory();
 
   private final ManchesterOWLSyntaxParser parser = OWLManager.createManchesterParser();
   private final Names names;
@@ -37,51 +58,6 @@ final class ManchesterSyntax {
     names = new Names(ontology);
     parser.setOWLEntityChecker(names);
     parser.setDefaultOntology(ontology);
-  }
-
-  /// The two classes of a question and how it relates them.
-  ///
-  /// @param left the class on the left of the keyword
-  /// @param relation the keyword
-  /// @param right the class on the right of the keyword
-  record ClassQuestion(OWLClassExpression left, Relation relation, OWLClassExpression right) {
-
-    /// The default that the question asks about. Equivalence and disjointness become defaults
-    /// the same way as defeasible `EquivalentClasses` and `DisjointClasses` axioms
-    /// (docs/algorithms.md, Section 2).
-    Default asDefault() {
-      return switch (relation) {
-        case SUB_CLASS_OF -> new Default(left, right);
-        case EQUIVALENT_TO -> Default.forEquivalentClasses(List.of(left, right));
-        case DISJOINT_WITH -> Default.forDisjointClasses(left, right);
-      };
-    }
-  }
-
-  /// How a question relates its two classes, with the keyword Protégé writes for it.
-  enum Relation {
-    SUB_CLASS_OF("SubClassOf"),
-    EQUIVALENT_TO("EquivalentTo"),
-    DISJOINT_WITH("DisjointWith");
-
-    private final String keyword;
-
-    Relation(String keyword) {
-      this.keyword = keyword;
-    }
-
-    String keyword() {
-      return keyword;
-    }
-
-    static Relation fromKeyword(String text) {
-      for (Relation relation : values()) {
-        if (relation.keyword.equalsIgnoreCase(text)) {
-          return relation;
-        }
-      }
-      throw new IllegalArgumentException("Unknown keyword " + text);
-    }
   }
 
   /// A class expression such as `Bird and not Flies`.
@@ -102,33 +78,108 @@ final class ManchesterSyntax {
     }
   }
 
-  /// A question such as `Penguin SubClassOf not Flies`, `A EquivalentTo B` or
-  /// `A DisjointWith B`.
+  /// A question written as one axiom: `C SubClassOf D`, `C EquivalentTo D`, `C DisjointWith D`,
+  /// `EquivalentClasses: C1, …, Cn`, `DisjointClasses: C1, …, Cn`, `a Type C`, or `a r b`. The
+  /// keywords can be written in any capitalisation.
   ///
-  /// @throws CommandFailedException if the text is not of one of these forms
-  ClassQuestion classQuestion(String text) {
+  /// @throws CommandFailedException if the text is none of these, or a name in it is unknown
+  Question question(String text) {
+    Matcher list = LIST.matcher(text);
+    if (list.matches()) {
+      return listQuestion(list.group(1), list.group(2), text);
+    }
     // Spaces at both ends, so that a keyword with nothing before or after it is still found.
     String padded = " " + text + " ";
-    Matcher matcher = RELATION.matcher(padded);
-    if (!matcher.find()) {
-      throw new CommandFailedException(
-          "Expected a question such as 'Penguin SubClassOf not Flies', with SubClassOf,"
-              + " EquivalentTo or DisjointWith between two classes: "
-              + text);
+    Matcher relation = RELATION.matcher(padded);
+    if (relation.find()) {
+      String left = padded.substring(0, relation.start()).strip();
+      String right = padded.substring(relation.end()).strip();
+      if (left.isEmpty() || right.isEmpty()) {
+        throw new CommandFailedException(
+            "The question has no class on the "
+                + (left.isEmpty() ? "left" : "right")
+                + " of "
+                + relation.group(1)
+                + ": "
+                + text);
+      }
+      Question.Relation kind =
+          switch (relation.group(1).toLowerCase(Locale.ROOT)) {
+            case "subclassof" -> Question.Relation.SUB_CLASS_OF;
+            case "equivalentto" -> Question.Relation.EQUIVALENT;
+            default -> Question.Relation.DISJOINT;
+          };
+      return new Question.Classes(kind, List.of(classExpression(left), classExpression(right)));
     }
-    var relation = Relation.fromKeyword(matcher.group(1));
-    String left = padded.substring(0, matcher.start()).strip();
-    String right = padded.substring(matcher.end()).strip();
-    if (left.isEmpty() || right.isEmpty()) {
-      throw new CommandFailedException(
-          "The question has no class on the "
-              + (left.isEmpty() ? "left" : "right")
-              + " of "
-              + relation.keyword()
-              + ": "
-              + text);
+    Matcher type = TYPE.matcher(text);
+    if (type.matches()) {
+      OWLNamedIndividual individual = individual(type.group(1));
+      OWLClassExpression concept = classExpression(type.group(2).strip());
+      return new Question.Instance(
+          FACTORY.getOWLClassAssertionAxiom(concept, individual), individual, concept);
     }
-    return new ClassQuestion(classExpression(left), relation, classExpression(right));
+    Matcher role = ROLE.matcher(text);
+    if (role.matches()) {
+      return roleQuestion(role.group(1), role.group(2), role.group(3));
+    }
+    throw new CommandFailedException("Expected a question such as " + FORMS + ": " + text);
+  }
+
+  private Question listQuestion(String keyword, String list, String text) {
+    List<OWLClassExpression> classes = new ArrayList<>();
+    for (String item : topLevelItems(list)) {
+      if (item.isBlank()) {
+        throw new CommandFailedException("The list has an empty item: " + text);
+      }
+      classes.add(classExpression(item.strip()));
+    }
+    if (classes.size() < 2) {
+      throw new CommandFailedException("The list needs at least two classes: " + text);
+    }
+    Question.Relation kind =
+        keyword.equalsIgnoreCase("EquivalentClasses")
+            ? Question.Relation.EQUIVALENT
+            : Question.Relation.DISJOINT;
+    return new Question.Classes(kind, classes);
+  }
+
+  /// `a r b`: whether a is an instance of `r value b`, which means the same as the assertion.
+  private Question roleQuestion(String subjectName, String roleName, String objectName) {
+    OWLNamedIndividual subject = individual(subjectName);
+    OWLObjectProperty role = names.getOWLObjectProperty(roleName);
+    if (role == null) {
+      throw new CommandFailedException(
+          "Expected a question such as "
+              + FORMS
+              + ", but the ontology has no object property named "
+              + roleName);
+    }
+    OWLNamedIndividual object = individual(objectName);
+    return new Question.Instance(
+        FACTORY.getOWLObjectPropertyAssertionAxiom(role, subject, object),
+        subject,
+        FACTORY.getOWLObjectHasValue(role, object));
+  }
+
+  /// The items of a comma-separated list, ignoring commas inside brackets or braces, which
+  /// belong to a class expression such as `{a, b}`.
+  private static List<String> topLevelItems(String list) {
+    List<String> items = new ArrayList<>();
+    int depth = 0;
+    int start = 0;
+    for (int i = 0; i < list.length(); i++) {
+      char c = list.charAt(i);
+      if (c == '(' || c == '{' || c == '[') {
+        depth++;
+      } else if (c == ')' || c == '}' || c == ']') {
+        depth--;
+      } else if (c == ',' && depth == 0) {
+        items.add(list.substring(start, i));
+        start = i + 1;
+      }
+    }
+    items.add(list.substring(start));
+    return items;
   }
 
   /// The individual of the ontology with this name (see [Names]).
@@ -166,13 +217,29 @@ final class ManchesterSyntax {
     return render(d.antecedent()) + " SubClassOf " + render(d.consequent());
   }
 
-  /// The question as written, with the keyword in Protégé's capitalisation.
-  String render(ClassQuestion question) {
-    return render(question.left())
-        + " "
-        + question.relation().keyword()
-        + " "
-        + render(question.right());
+  /// The question, with the keywords in Protégé's capitalisation.
+  String render(Question question) {
+    return switch (question) {
+      case Question.Classes(Question.Relation relation, List<OWLClassExpression> classes) -> {
+        if (classes.size() == 2) {
+          String keyword =
+              switch (relation) {
+                case SUB_CLASS_OF -> "SubClassOf";
+                case EQUIVALENT -> "EquivalentTo";
+                case DISJOINT -> "DisjointWith";
+              };
+          yield render(classes.getFirst()) + " " + keyword + " " + render(classes.getLast());
+        }
+        List<String> rendered = new ArrayList<>();
+        for (OWLClassExpression c : classes) {
+          rendered.add(render(c));
+        }
+        String keyword =
+            relation == Question.Relation.EQUIVALENT ? "EquivalentClasses" : "DisjointClasses";
+        yield keyword + ": " + String.join(", ", rendered);
+      }
+      case Question.Instance instance -> render(instance.asked());
+    };
   }
 
   /// Where OWLAPI's parser failed, such as `Encountered Flyer at line 1 column 13.`, without the

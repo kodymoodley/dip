@@ -1,12 +1,9 @@
 package io.github.kodymoodley.dip.cli;
 
 import io.github.kodymoodley.dip.Closure;
-import io.github.kodymoodley.dip.Default;
-import io.github.kodymoodley.dip.DefeasibleReasoner;
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
@@ -18,13 +15,20 @@ import picocli.CommandLine.Spec;
 @Command(
     name = "entails",
     description = {
-      "Answers whether a question about two classes follows from the ontology: strictly, and"
-          + " for typical instances in each closure.",
-      "Write the question as Protégé writes axioms, with the names of the ontology (short names,"
-          + " prefixed names such as a:Bird, or full IRIs in angle brackets):"
-          + " 'Penguin SubClassOf not Flies' asks whether typical penguins do not fly,"
-          + " 'A EquivalentTo B' whether typical instances of A and of B are the same, and"
-          + " 'A DisjointWith B' whether no typical instance of A or of B is in both."
+      "Answers whether a question follows from the ontology: strictly, and for typical"
+          + " instances in each closure.",
+      "Write the question as one axiom, as Protégé writes axioms, with the names of the ontology"
+          + " (short names, prefixed names such as a:Bird, or full IRIs in angle brackets). Both"
+          + " sides can be any class expressions:",
+      "  'Penguin SubClassOf not Flies'  do typical penguins not fly?",
+      "  'A EquivalentTo B'  are the typical instances of A and of B the same?",
+      "  'A DisjointWith B'  is no typical instance of A or of B in both?",
+      "  'EquivalentClasses: A, B, C' and 'DisjointClasses: A, B, C'  the same for several"
+          + " classes; disjointness must hold for every pair.",
+      "  'tweety Type not Flies'  is Tweety presumably not a flier? Answered as by the instance"
+          + " command.",
+      "  'kody friendOf john'  is Kody presumably a friend of John? The same as 'kody Type"
+          + " friendOf value john'."
     })
 final class EntailsCommand implements Callable<Integer> {
 
@@ -39,25 +43,24 @@ final class EntailsCommand implements Callable<Integer> {
   @Override
   public Integer call() throws IOException {
     KnowledgeBaseOptions.Input input = options.read();
-    ManchesterSyntax.ClassQuestion parsed = input.syntax().classQuestion(question);
-    Default asked = parsed.asDefault();
+    Question parsed = input.syntax().question(question);
+    Set<Closure> chosen =
+        switch (parsed) {
+          case Question.Classes _ -> closures.chosen();
+          case Question.Instance _ -> closures.chosenForIndividuals(spec.commandLine());
+        };
     try (var reasoner =
         options.openConsistentReasoner(input.knowledgeBase(), spec.commandLine().getErr())) {
-      List<List<String>> rows = new ArrayList<>();
-      rows.add(
-          List.of(
-              "strict",
-              Table.yesOrNo(reasoner.entailsSubsumption(asked.antecedent(), asked.consequent()))));
-      for (Closure closure : closures.chosen(EnumSet.allOf(Closure.class))) {
-        rows.add(List.of(ClosureNames.label(closure), answer(reasoner, closure, asked)));
-      }
+      List<List<String>> rows =
+          switch (parsed) {
+            case Question.Classes classes ->
+                Answers.forClasses(reasoner, chosen, classes.asDefaults());
+            case Question.Instance instance ->
+                Answers.forIndividual(reasoner, chosen, instance.individual(), instance.concept());
+          };
       spec.commandLine().getOut().println(input.syntax().render(parsed));
       Table.print(spec.commandLine().getOut(), rows);
     }
     return 0;
-  }
-
-  private static String answer(DefeasibleReasoner reasoner, Closure closure, Default asked) {
-    return Table.yesOrNo(reasoner.entailsDefault(closure, asked.antecedent(), asked.consequent()));
   }
 }

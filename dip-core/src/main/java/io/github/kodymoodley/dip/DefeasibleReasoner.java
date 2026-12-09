@@ -246,11 +246,13 @@ public final class DefeasibleReasoner implements AutoCloseable {
   /// `concept(individual)` follows in every extension of the assertions (docs/algorithms.md,
   /// Section 7). This is the usual answer for individuals.
   ///
-  /// An individual not named in the assertions gets its defaults after the named ones. When the
-  /// strict axioms have no nominals, it is answered like the concept `owl:Thing`.
+  /// An individual not named in the assertions gets its defaults after the named ones. When
+  /// neither the strict axioms nor the concept have nominals, it is answered like the concept
+  /// `owl:Thing`.
   ///
-  /// The answer comes from the extensions of the individual's cluster: the individuals linked to
-  /// it by assertions (docs/algorithms.md, Section 7). The first question for a cluster and a
+  /// The answer comes from the extensions of the individual's cluster, the individuals linked to
+  /// it by assertions, together with the clusters of the individuals the concept names
+  /// (docs/algorithms.md, Section 7). The first question for a cluster and a
   /// closure works out its extensions. In rational and lexicographic closure there is often
   /// just one, found quickly. Otherwise every order of the cluster's individuals must be tried,
   /// and the work about doubles with each individual more in the cluster.
@@ -267,7 +269,7 @@ public final class DefeasibleReasoner implements AutoCloseable {
   public boolean entailsInstanceInEveryExtension(
       Closure closure, OWLNamedIndividual individual, OWLClassExpression concept) {
     Objects.requireNonNull(concept, "concept");
-    return extensionsFor(closure, individual).stream()
+    return extensionsFor(closure, individual, concept).stream()
         .allMatch(extension -> ranked.entailsInstance(extension, individual, concept));
   }
 
@@ -288,7 +290,7 @@ public final class DefeasibleReasoner implements AutoCloseable {
   public boolean entailsInstanceInSomeExtension(
       Closure closure, OWLNamedIndividual individual, OWLClassExpression concept) {
     Objects.requireNonNull(concept, "concept");
-    return extensionsFor(closure, individual).stream()
+    return extensionsFor(closure, individual, concept).stream()
         .anyMatch(extension -> ranked.entailsInstance(extension, individual, concept));
   }
 
@@ -312,23 +314,9 @@ public final class DefeasibleReasoner implements AutoCloseable {
     if (known != null) {
       return known;
     }
-    // Every combination of one extension of each cluster. Clusters share no individuals, so
-    // the combinations are distinct.
-    List<Set<OWLAxiom>> combined = List.of(Set.of());
-    for (Set<OWLAxiom> cluster : split().clusters()) {
-      List<Set<OWLAxiom>> next = new ArrayList<>();
-      for (Set<OWLAxiom> before : combined) {
-        for (Set<OWLAxiom> part : clusterExtensions(closure, cluster)) {
-          Set<OWLAxiom> union = new LinkedHashSet<>(before);
-          union.addAll(part);
-          next.add(Ordered.copyOf(union));
-        }
-      }
-      combined = next;
-    }
-    List<Set<OWLAxiom>> found = List.copyOf(combined);
-    extensions.put(closure, found);
-    return found;
+    List<Set<OWLAxiom>> combined = combinedExtensions(closure, split().clusters());
+    extensions.put(closure, combined);
+    return combined;
   }
 
   /// Disposes of the OWL reasoner. After that, every question throws `IllegalStateException`.
@@ -341,28 +329,65 @@ public final class DefeasibleReasoner implements AutoCloseable {
     }
   }
 
-  /// The extensions that the answers about the individual come from: those of its cluster
-  /// (docs/algorithms.md, Section 7, "Clusters"). An individual not named in the assertions has
-  /// no assertions, so it is given its defaults after the named ones. When nothing but the
-  /// assertions links individuals, that is a cluster of its own, and the answers are those for
-  /// the concept `owl:Thing`; otherwise it comes at the end of each extension.
-  private List<Set<OWLAxiom>> extensionsFor(Closure closure, OWLNamedIndividual individual) {
+  /// The extensions that the answers about the individual come from (docs/algorithms.md,
+  /// Section 7, "Clusters"): every combination of one extension of each cluster that the
+  /// question involves. Those are the individual's own cluster and the cluster of each
+  /// individual that the concept names, such as John in `friendOf value John`. When something
+  /// other than the assertions can link individuals, the question involves all of them.
+  ///
+  /// An individual not named in the assertions has no assertions, so it is given its defaults
+  /// after the others, at the end of each of these extensions.
+  private List<Set<OWLAxiom>> extensionsFor(
+      Closure closure, OWLNamedIndividual individual, OWLClassExpression concept) {
     Objects.requireNonNull(closure, "closure");
     Objects.requireNonNull(individual, "individual");
     requireClosureForIndividuals(closure);
     requireConsistent();
-    Set<OWLAxiom> cluster = split().clusterOf().get(individual);
-    if (cluster != null) {
-      return clusterExtensions(closure, cluster);
+    ClusterSplit split = split();
+    Set<Set<OWLAxiom>> involved = new LinkedHashSet<>();
+    Set<OWLAxiom> own = split.clusterOf().get(individual);
+    if (own != null) {
+      involved.add(own);
     }
-    if (split().independent()) {
-      return Extensions.afterDefaultsGiven(closure, ranked, Set.of(), individual);
+    if (split.independent()) {
+      for (OWLNamedIndividual named : concept.individualsInSignature().toList()) {
+        Set<OWLAxiom> cluster = split.clusterOf().get(named);
+        if (cluster != null) {
+          involved.add(cluster);
+        }
+      }
+    } else {
+      involved.addAll(split.clusters());
+    }
+    List<Set<OWLAxiom>> combined = combinedExtensions(closure, involved);
+    if (own != null) {
+      return combined;
     }
     Set<Set<OWLAxiom>> withIndividual = new LinkedHashSet<>();
-    for (Set<OWLAxiom> extension : extensions(closure)) {
+    for (Set<OWLAxiom> extension : combined) {
       withIndividual.addAll(Extensions.afterDefaultsGiven(closure, ranked, extension, individual));
     }
     return List.copyOf(withIndividual);
+  }
+
+  /// Every combination of one extension of each of the clusters. Clusters share no individuals,
+  /// so the combinations are distinct. One combination, the empty set, when there are no
+  /// clusters.
+  private List<Set<OWLAxiom>> combinedExtensions(
+      Closure closure, Collection<Set<OWLAxiom>> clusters) {
+    List<Set<OWLAxiom>> combined = List.of(Set.of());
+    for (Set<OWLAxiom> cluster : clusters) {
+      List<Set<OWLAxiom>> next = new ArrayList<>();
+      for (Set<OWLAxiom> before : combined) {
+        for (Set<OWLAxiom> part : clusterExtensions(closure, cluster)) {
+          Set<OWLAxiom> union = new LinkedHashSet<>(before);
+          union.addAll(part);
+          next.add(Ordered.copyOf(union));
+        }
+      }
+      combined = next;
+    }
+    return List.copyOf(combined);
   }
 
   /// The extensions of one cluster in the closure, worked out when first needed.

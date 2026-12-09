@@ -3,6 +3,7 @@ package io.github.kodymoodley.dip.cli;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -98,7 +99,9 @@ class EntailsCommandTest {
   void aQuestionWithoutAKeywordIsRejected() {
     var result = Dip.run("entails", penguins.toString(), "Penguin Flies");
     assertThat(result.status()).isEqualTo(1);
-    assertThat(result.err()).contains("SubClassOf, EquivalentTo or DisjointWith");
+    assertThat(result.err())
+        .contains("Expected a question such as 'C SubClassOf D'")
+        .contains("'a Type C' or 'a r b'");
   }
 
   @Test
@@ -146,5 +149,104 @@ class EntailsCommandTest {
     var result = Dip.run("entails", penguins.toString(), "Penguin SubClassOf ");
     assertThat(result.status()).isEqualTo(1);
     assertThat(result.err()).contains("The question has no class on the right of SubClassOf");
+  }
+
+  /// Friends: Kody is a friend of Mary; nobody is a friend of a lonely person, and John is
+  /// lonely.
+  private static final String FRIENDS =
+      """
+      Declaration(ObjectProperty(:friendOf))
+      SubClassOf(:Lonely ObjectAllValuesFrom(ObjectInverseOf(:friendOf) owl:Nothing))
+      SubClassOf(Annotation(dip:defeasible "true") :Person :Friendly)
+      ClassAssertion(:Person :kody)
+      ClassAssertion(:Person :mary)
+      ClassAssertion(:Lonely :john)
+      ObjectPropertyAssertion(:friendOf :kody :mary)
+      """;
+
+  @Test
+  void aClassAssertionIsAnsweredAsTheInstanceCommandAnswersIt() {
+    var asAxiom = Dip.run("entails", penguins.toString(), "tweety Type HasWings");
+    var asInstance = Dip.run("instance", penguins.toString(), "tweety", "HasWings");
+    assertThat(asAxiom.status()).isZero();
+    assertThat(asAxiom.out()).isEqualTo(asInstance.out());
+  }
+
+  @Test
+  void aRoleAssertionIsAskedAsMembershipOfTheClassOfThingsLinkedToTheOther() {
+    Path friends = Dip.ontology(folder, "friends.ofn", FRIENDS);
+    var asAxiom = Dip.run("entails", friends.toString(), "kody friendOf mary");
+    var asInstance = Dip.run("instance", friends.toString(), "kody", "friendOf value mary");
+    assertThat(asAxiom.out()).startsWith("kody friendOf mary\n");
+    assertThat(answers(asAxiom.out())).isEqualTo(answers(asInstance.out()));
+    assertThat(asAxiom.out()).contains("strict            yes");
+  }
+
+  @Test
+  void aRoleAssertionThatDoesNotFollowIsAnsweredNo() {
+    Path friends = Dip.ontology(folder, "friends.ofn", FRIENDS);
+    var result = Dip.run("entails", friends.toString(), "kody friendOf john", "-c", "rational");
+    assertThat(result.out()).contains("rational  no                  no");
+  }
+
+  @Test
+  void disjointnessOfSeveralClassesHoldsWhenItHoldsForEveryPair() {
+    var all = Dip.run("entails", penguins.toString(), "DisjointClasses: Penguin, Bird, HasWings");
+    List<String> pairs =
+        List.of(
+            "Penguin DisjointWith Bird",
+            "Penguin DisjointWith HasWings",
+            "Bird DisjointWith HasWings");
+    List<String> lines = answers(all.out()).lines().toList();
+    assertThat(all.out()).startsWith("DisjointClasses: Penguin, Bird, HasWings\n");
+    for (int row = 0; row < lines.size(); row++) {
+      boolean everyPair = true;
+      for (String pair : pairs) {
+        List<String> pairLines =
+            answers(Dip.run("entails", penguins.toString(), pair).out()).lines().toList();
+        everyPair &= pairLines.get(row).endsWith("yes");
+      }
+      assertThat(lines.get(row)).as(lines.get(row)).endsWith(everyPair ? "yes" : "no");
+    }
+  }
+
+  @Test
+  void equivalenceOfSeveralClassesIsAskedAsTheDefaultThatDefeasibleEquivalenceGives() {
+    var all = Dip.run("entails", penguins.toString(), "equivalentclasses: Penguin, Bird, HasWings");
+    var asDefault =
+        Dip.run(
+            "entails",
+            penguins.toString(),
+            "Penguin or Bird or HasWings SubClassOf Penguin and Bird and HasWings");
+    assertThat(all.out()).startsWith("EquivalentClasses: ");
+    assertThat(answers(all.out())).isEqualTo(answers(asDefault.out()));
+  }
+
+  @Test
+  void commasInsideBracesBelongToTheClassExpression() {
+    Path two = Dip.ontology(folder, "two.ofn", Dip.PENGUINS + "ClassAssertion(:Penguin :opus)\n");
+    var result = Dip.run("entails", two.toString(), "DisjointClasses: {tweety, opus}, Flies");
+    assertThat(result.status()).isZero();
+    assertThat(result.out()).startsWith("{opus , tweety} DisjointWith Flies\n");
+  }
+
+  @Test
+  void aListWithOneClassIsRejected() {
+    var result = Dip.run("entails", penguins.toString(), "DisjointClasses: Penguin");
+    assertThat(result.status()).isEqualTo(1);
+    assertThat(result.err()).contains("at least two classes");
+  }
+
+  @Test
+  void aRoleAssertionWithAnUnknownPropertyIsRejected() {
+    var result = Dip.run("entails", penguins.toString(), "tweety likes tweety");
+    assertThat(result.status()).isEqualTo(1);
+    assertThat(result.err()).contains("no object property named likes");
+  }
+
+  @Test
+  void preferentialClosureIsAUsageErrorForAQuestionAboutAnIndividual() {
+    var result = Dip.run("entails", penguins.toString(), "tweety Type Bird", "-c", "preferential");
+    assertThat(result.status()).isEqualTo(2);
   }
 }

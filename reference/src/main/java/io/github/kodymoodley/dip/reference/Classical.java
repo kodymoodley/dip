@@ -1,16 +1,19 @@
 package io.github.kodymoodley.dip.reference;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import org.semanticweb.HermiT.ReasonerFactory;
 import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.model.OWLAxiom;
+import org.semanticweb.owlapi.model.OWLClassAssertionAxiom;
 import org.semanticweb.owlapi.model.OWLClassExpression;
 import org.semanticweb.owlapi.model.OWLDataFactory;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyCreationException;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
+import org.semanticweb.owlapi.model.OWLSubClassOfAxiom;
 import org.semanticweb.owlapi.reasoner.OWLReasoner;
 import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
 
@@ -36,19 +39,44 @@ final class Classical {
         Set.copyOf(axioms), a -> withReasoner(a, OWLReasoner::isConsistent));
   }
 
+  /// Whether the axioms entail `query`, a `SubClassOf` axiom or a class assertion.
+  ///
+  /// HermiT's own `isEntailed` is not used: HermiT 1.4.5.519 answers it wrongly for some class
+  /// assertions (docs/algorithms.md, Section 9). So `C ⊑ D` is checked as the unsatisfiability
+  /// of `C ⊓ ¬D`, and `C(a)` as the inconsistency of the axioms with `(¬C)(a)`.
+  ///
+  /// @throws IllegalArgumentException for any other kind of axiom
   boolean entails(Set<OWLAxiom> axioms, OWLAxiom query) {
     if (!consistent(axioms)) {
       return true;
     }
-    return answers.computeIfAbsent(
-        new Question(Set.copyOf(axioms), query),
-        q -> withReasoner(q.axioms(), r -> r.isEntailed(query)));
+    OWLDataFactory df = dataFactory();
+    return switch (query) {
+      case OWLSubClassOfAxiom s ->
+          unsatisfiable(
+              axioms,
+              df.getOWLObjectIntersectionOf(
+                  s.getSubClass(), df.getOWLObjectComplementOf(s.getSuperClass())));
+      case OWLClassAssertionAxiom a -> {
+        Set<OWLAxiom> withDenial = new HashSet<>(axioms);
+        withDenial.add(
+            df.getOWLClassAssertionAxiom(
+                df.getOWLObjectComplementOf(a.getClassExpression()), a.getIndividual()));
+        yield !consistent(withDenial);
+      }
+      default -> throw new IllegalArgumentException("Cannot check entailment of " + query);
+    };
   }
 
   /// `axioms |= concept SubClassOf Nothing`.
   boolean unsatisfiable(Set<OWLAxiom> axioms, OWLClassExpression concept) {
-    return entails(
-        axioms, dataFactory().getOWLSubClassOfAxiom(concept, dataFactory().getOWLNothing()));
+    if (!consistent(axioms)) {
+      return true;
+    }
+    OWLAxiom question = dataFactory().getOWLSubClassOfAxiom(concept, dataFactory().getOWLNothing());
+    return answers.computeIfAbsent(
+        new Question(Set.copyOf(axioms), question),
+        q -> withReasoner(q.axioms(), r -> !r.isSatisfiable(concept)));
   }
 
   private interface Check {

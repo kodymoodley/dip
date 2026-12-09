@@ -84,4 +84,28 @@ class InstanceCommandTest {
     assertThat(result.status()).isEqualTo(1);
     assertThat(result.err()).isEqualTo("dip: The ontology has no individual named opus\n");
   }
+
+  /// Role assertions are asked as classes with a nominal: Kody is a friend of Mary when Kody is
+  /// in `friendOf value mary`. Nobody is a friend of a lonely person, and John is lonely.
+  @Test
+  void roleAssertionsAreAskedAsClassesThatNameTheOtherIndividual() {
+    Path friends =
+        Dip.ontology(
+            folder,
+            "friends.ofn",
+            """
+            Declaration(ObjectProperty(:friendOf))
+            SubClassOf(:Lonely ObjectAllValuesFrom(ObjectInverseOf(:friendOf) owl:Nothing))
+            SubClassOf(Annotation(dip:defeasible "true") :Person :Friendly)
+            ClassAssertion(:Person :kody)
+            ClassAssertion(:Person :mary)
+            ClassAssertion(:Lonely :john)
+            ObjectPropertyAssertion(:friendOf :kody :mary)
+            """);
+    assertThat(Dip.run("instance", friends.toString(), "kody", "friendOf value mary").out())
+        .contains("lexicographic     yes                 yes");
+    assertThat(Dip.run("instance", friends.toString(), "kody", "not (friendOf value john)").out())
+        .contains("strict            yes                 yes")
+        .contains("rational          yes                 yes");
+  }
 }

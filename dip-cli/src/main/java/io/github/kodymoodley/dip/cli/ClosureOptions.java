@@ -5,7 +5,9 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import picocli.CommandLine;
 import picocli.CommandLine.Option;
+import picocli.CommandLine.ParameterException;
 
 /// The `--closure` option of the question commands. picocli sets the field when it reads the
 /// command line.
@@ -23,13 +25,29 @@ final class ClosureOptions {
               + " individuals.")
   private List<Closure> named = new ArrayList<>();
 
-  /// Whether the closure was named with `--closure`.
-  boolean named(Closure closure) {
-    return named.contains(closure);
+  /// The closures named with `--closure`, weakest first, or every closure when none were named.
+  Set<Closure> chosen() {
+    return named.isEmpty() ? EnumSet.allOf(Closure.class) : EnumSet.copyOf(named);
   }
 
-  /// The closures named with `--closure`, weakest first, or `all` when none were named.
-  Set<Closure> chosen(Set<Closure> all) {
-    return named.isEmpty() ? all : EnumSet.copyOf(named);
+  /// The closures for a question about an individual: those named with `--closure`, or every
+  /// closure that answers such questions when none were named.
+  ///
+  /// @throws ParameterException if a named closure has no procedure for individuals
+  Set<Closure> chosenForIndividuals(CommandLine commandLine) {
+    Set<Closure> chosen = EnumSet.noneOf(Closure.class);
+    for (Closure closure : chosen()) {
+      if (closure.appliesToIndividuals()) {
+        chosen.add(closure);
+      } else if (!named.isEmpty()) {
+        throw new ParameterException(
+            commandLine,
+            "The "
+                + ClosureNames.label(closure)
+                + " closure has no procedure for questions about individuals;"
+                + " choose another closure");
+      }
+    }
+    return chosen;
   }
 }
