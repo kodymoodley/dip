@@ -1,33 +1,38 @@
 package io.github.kodymoodley.dip;
 
 import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.function.Function;
+import java.util.function.ToIntFunction;
 
 /// Remembers answers to questions that are expensive to ask again, such as classical checks
-/// against one fixed set of axioms. It holds at most a fixed number of answers and forgets the
-/// one used longest ago to make room.
+/// against one fixed set of axioms. It holds at most a fixed number of answers, and questions of
+/// at most a fixed total size, and forgets the answers used longest ago to make room. The size
+/// limit matters because a question can hold a copy of many axioms.
 ///
 /// Not thread-safe. Confine each instance to one thread, like the reasoner whose answers it holds.
 final class AnswerCache<Q, A> {
 
-  private final Map<Q, A> answers;
+  /// The answers, with the one used longest ago first.
+  private final LinkedHashMap<Q, A> answers = new LinkedHashMap<>(16, 0.75f, true);
 
-  /// A cache that holds at most `size` answers.
+  private final int maxAnswers;
+  private final long maxSize;
+  private final ToIntFunction<Q> sizeOf;
+  private long size;
+
+  /// A cache that holds at most `maxAnswers` answers to questions whose sizes, as `sizeOf`
+  /// measures them, add up to at most `maxSize`. An answer to a question larger than that is
+  /// not kept.
   ///
-  /// @throws IllegalArgumentException if `size` is not positive
-  AnswerCache(int size) {
-    if (size <= 0) {
-      throw new IllegalArgumentException("A cache must hold at least one answer: " + size);
+  /// @throws IllegalArgumentException if `maxAnswers` or `maxSize` is not positive
+  AnswerCache(int maxAnswers, long maxSize, ToIntFunction<Q> sizeOf) {
+    if (maxAnswers <= 0 || maxSize <= 0) {
+      throw new IllegalArgumentException(
+          "A cache must hold at least one answer: " + maxAnswers + " answers, size " + maxSize);
     }
-    // Access order, so that the eldest entry is the one used longest ago.
-    answers =
-        new LinkedHashMap<>(16, 0.75f, true) {
-          @Override
-          protected boolean removeEldestEntry(Map.Entry<Q, A> eldest) {
-            return size() > size;
-          }
-        };
+    this.maxAnswers = maxAnswers;
+    this.maxSize = maxSize;
+    this.sizeOf = sizeOf;
   }
 
   /// The remembered answer to the question, or the answer `ask` gives, which is then remembered.
@@ -39,6 +44,11 @@ final class AnswerCache<Q, A> {
     }
     A answer = ask.apply(question);
     answers.put(question, answer);
+    size += sizeOf.applyAsInt(question);
+    while (!answers.isEmpty() && (answers.size() > maxAnswers || size > maxSize)) {
+      var eldest = answers.pollFirstEntry();
+      size -= sizeOf.applyAsInt(eldest.getKey());
+    }
     return answer;
   }
 }

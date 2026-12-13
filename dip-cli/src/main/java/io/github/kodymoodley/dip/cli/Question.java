@@ -1,7 +1,6 @@
 package io.github.kodymoodley.dip.cli;
 
 import io.github.kodymoodley.dip.Default;
-import java.util.ArrayList;
 import java.util.List;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClassExpression;
@@ -37,15 +36,7 @@ sealed interface Question {
       return switch (relation) {
         case SUB_CLASS_OF -> List.of(new Default(classes.getFirst(), classes.getLast()));
         case EQUIVALENT -> List.of(Default.forEquivalentClasses(classes));
-        case DISJOINT -> {
-          List<Default> pairs = new ArrayList<>();
-          for (int i = 0; i < classes.size(); i++) {
-            for (int j = i + 1; j < classes.size(); j++) {
-              pairs.add(Default.forDisjointClasses(classes.get(i), classes.get(j)));
-            }
-          }
-          yield pairs;
-        }
+        case DISJOINT -> Default.forDisjointClasses(classes);
       };
     }
   }

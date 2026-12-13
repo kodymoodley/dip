@@ -18,16 +18,16 @@ final class Answers {
   static List<List<String>> forClasses(
       DefeasibleReasoner reasoner, Set<Closure> closures, List<Default> defaults) {
     List<List<String>> rows = new ArrayList<>();
-    boolean strict = true;
-    for (Default d : defaults) {
-      strict &= reasoner.entailsSubsumption(d.antecedent(), d.consequent());
-    }
+    // allMatch stops at the first default that does not follow, which matters when each
+    // question is slow, as in preferential closure.
+    boolean strict =
+        defaults.stream()
+            .allMatch(d -> reasoner.entailsStrictSubsumption(d.antecedent(), d.consequent()));
     rows.add(List.of("strict", Table.yesOrNo(strict)));
     for (Closure closure : closures) {
-      boolean holds = true;
-      for (Default d : defaults) {
-        holds &= reasoner.entailsDefault(closure, d.antecedent(), d.consequent());
-      }
+      boolean holds =
+          defaults.stream()
+              .allMatch(d -> reasoner.entailsDefault(closure, d.antecedent(), d.consequent()));
       rows.add(List.of(ClosureNames.label(closure), Table.yesOrNo(holds)));
     }
     return rows;
@@ -42,7 +42,7 @@ final class Answers {
       OWLClassExpression concept) {
     List<List<String>> rows = new ArrayList<>();
     rows.add(List.of("", "in every extension", "in some extension"));
-    String strict = Table.yesOrNo(reasoner.entailsInstance(individual, concept));
+    String strict = Table.yesOrNo(reasoner.entailsStrictInstance(individual, concept));
     rows.add(List.of("strict", strict, strict));
     for (Closure closure : closures) {
       rows.add(

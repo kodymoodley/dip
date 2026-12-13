@@ -111,7 +111,7 @@ class EntailsCommandTest {
     assertThat(result.err())
         .isEqualTo(
             "dip: Cannot read the class expression 'Penguin and Swims':"
-                + " Encountered Swims at line 1 column 13.\n");
+                + " the ontology has no class or object property named Swims (column 13)\n");
   }
 
   @Test

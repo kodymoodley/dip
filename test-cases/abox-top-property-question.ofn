@@ -1,0 +1,11 @@
+Prefix(:=<http://example.org/dip/abox-top-property-question#>)
+Prefix(owl:=<http://www.w3.org/2002/07/owl#>)
+Prefix(xsd:=<http://www.w3.org/2001/XMLSchema#>)
+Prefix(dip:=<http://cair.org.za/>)
+
+Ontology(<http://example.org/dip/abox-top-property-question>
+Declaration(Class(:Cat)) Declaration(Class(:Person)) Declaration(Class(:Friendly)) Declaration(NamedIndividual(:a)) Declaration(NamedIndividual(:b))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :Person :Friendly)
+ClassAssertion(:Cat :a)
+ClassAssertion(:Person :b)
+)

@@ -88,6 +88,25 @@ class RankCommandTest {
   }
 
   @Test
+  void problemsThatDoNotStopTheReadingAreReportedAsWarnings() {
+    Path file =
+        Dip.ontology(
+            folder,
+            "warnings.ofn",
+            """
+            SubClassOf(Annotation(dip:defeasible "yes") :Bird :Flies)
+            AnnotationAssertion(:eats :tweety :fish)
+            """);
+    var result = Dip.run("rank", file.toString());
+    assertThat(result.status()).isZero();
+    assertThat(result.err())
+        .contains("warning: The axiom SubClassOf(")
+        .contains("read as strict")
+        .contains("warning: 1 statement(s) with the property");
+    assertThat(result.out()).contains("No defaults.");
+  }
+
+  @Test
   void aMissingOntologyFileIsReported() {
     var result = Dip.run("rank", folder.resolve("missing.ofn").toString());
     assertThat(result.status()).isEqualTo(1);

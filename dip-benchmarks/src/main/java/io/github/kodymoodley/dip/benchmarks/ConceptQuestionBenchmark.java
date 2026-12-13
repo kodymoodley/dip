@@ -23,12 +23,12 @@ import org.openjdk.jmh.annotations.Warmup;
 @State(Scope.Benchmark)
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.MILLISECONDS)
-@Fork(1)
-@Warmup(iterations = 2, time = 2)
-@Measurement(iterations = 3, time = 2)
+@Fork(3)
+@Warmup(iterations = 3, time = 2)
+@Measurement(iterations = 5, time = 2)
 public class ConceptQuestionBenchmark {
 
-  @Param({"10"})
+  @Param({"10", "30"})
   public int kinds;
 
   @Param({"PREFERENTIAL", "RATIONAL", "BASIC_RELEVANT", "MINIMAL_RELEVANT", "LEXICOGRAPHIC"})
@@ -47,7 +47,7 @@ public class ConceptQuestionBenchmark {
 
   @Benchmark
   public boolean ask() {
-    try (var reasoner = DefeasibleReasoner.of(knowledgeBase, ranking)) {
+    try (var reasoner = DefeasibleReasoner.builder(knowledgeBase).ranking(ranking).build()) {
       return reasoner.entailsDefault(
           closure, Generated.cls("K" + (kinds - 1)), Generated.cls("Q0"));
     }

@@ -37,9 +37,34 @@ final class Fingerprint {
     for (Default d : knowledgeBase.defaults()) {
       lines.add("default " + oneLine(renderer.render(d.asSubClassOf())));
     }
-    lines.sort(Comparator.naturalOrder());
-    byte[] text = String.join("\n", lines).getBytes(StandardCharsets.UTF_8);
+    return hashOf(lines);
+  }
+
+  /// `sha256:` followed by the SHA-256 hash of the lines, sorted and joined with line breaks.
+  private static String hashOf(List<String> lines) {
+    List<String> sorted = new ArrayList<>(lines);
+    sorted.sort(Comparator.naturalOrder());
+    byte[] text = String.join("\n", sorted).getBytes(StandardCharsets.UTF_8);
     return "sha256:" + HexFormat.of().formatHex(sha256().digest(text));
+  }
+
+  /// `sha256:` followed by the SHA-256 hash of the lines `R C SubClassOf D` for each default
+  /// `C ⊑~ D` of the ranking, where R is its rank or `infinite`, written as in [#of], sorted, and
+  /// joined with line breaks. A saved ranking holds it so that a rank changed by hand is
+  /// noticed (docs/ranking-format.md). It protects against mistakes, not against someone who
+  /// changes the ranks on purpose and works out a new hash.
+  static String ofRanks(Ranking ranking) {
+    var renderer = new SimpleRenderer();
+    List<String> lines = new ArrayList<>();
+    for (int i = 0; i <= ranking.highestRank(); i++) {
+      for (Default d : ranking.ranks().get(i)) {
+        lines.add(i + " " + oneLine(renderer.render(d.asSubClassOf())));
+      }
+    }
+    for (Default d : ranking.infiniteRank()) {
+      lines.add("infinite " + oneLine(renderer.render(d.asSubClassOf())));
+    }
+    return hashOf(lines);
   }
 
   /// The rendering with line breaks and backslashes escaped, so that it is one line.

@@ -3,8 +3,11 @@ package io.github.kodymoodley.dip;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import org.jspecify.annotations.Nullable;
+import org.semanticweb.HermiT.Configuration;
 import org.semanticweb.HermiT.ReasonerFactory;
 import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.model.IRI;
@@ -16,6 +19,7 @@ import org.semanticweb.owlapi.model.OWLObjectProperty;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyCreationException;
 import org.semanticweb.owlapi.reasoner.OWLReasoner;
+import org.semanticweb.owlapi.reasoner.OWLReasonerConfiguration;
 import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
 import org.semanticweb.owlapi.reasoner.SimpleConfiguration;
 
@@ -57,6 +61,7 @@ final class CheckedReasonerFactory {
   /// @throws NullPointerException if `factory` is null
   /// @throws IllegalArgumentException if a reasoner made by `factory` gives a wrong answer or
   ///     fails while answering
+  /// @throws ReasoningInterruptedException if the thread is interrupted
   static CheckedReasonerFactory check(OWLReasonerFactory factory) {
     var checked = new CheckedReasonerFactory(Objects.requireNonNull(factory, "factory"), false);
     checked.askBasicQuestions();
@@ -70,16 +75,27 @@ final class CheckedReasonerFactory {
     return supportsNominals;
   }
 
-  /// HermiT, checked once and shared. HermiT's factory keeps no state, so one checked instance
-  /// serves every caller.
+  /// HermiT, checked the first time it is needed and then shared. HermiT's factory keeps no
+  /// state, so one checked instance serves every caller.
+  ///
+  /// Only a check that succeeds is remembered: a check interrupted or failed is tried again on
+  /// the next call. A static holder class would remember the failure for good. Two threads may
+  /// both check at the same time, which costs a little time and does no harm.
+  ///
+  /// @throws ReasoningInterruptedException if the thread is interrupted during the check
   static CheckedReasonerFactory hermit() {
-    return HermitHolder.HERMIT;
+    CheckedReasonerFactory known = HERMIT.get();
+    if (known != null) {
+      return known;
+    }
+    CheckedReasonerFactory checked = check(new ReasonerFactory());
+    HERMIT.compareAndSet(null, checked);
+    return checked;
   }
 
-  /// Holds the checked HermiT factory, so that the check runs the first time it is needed.
-  private static final class HermitHolder {
-    static final CheckedReasonerFactory HERMIT = check(new ReasonerFactory());
-  }
+  /// The checked HermiT factory, once a check has succeeded.
+  private static final AtomicReference<@Nullable CheckedReasonerFactory> HERMIT =
+      new AtomicReference<>();
 
   /// The name the reasoner gives itself, for messages.
   String reasonerName() {
@@ -89,8 +105,10 @@ final class CheckedReasonerFactory {
   /// A new reasoner for a new ontology that holds exactly the given axioms. The caller must
   /// dispose of the reasoner when it is no longer needed.
   ///
-  /// The default configuration allows class names that are not in the ontology, which queries
-  /// use.
+  /// Both configurations used allow class names that are not in the ontology, which queries
+  /// use. HermiT gets its own configuration: given an OWLAPI configuration, it starts a timer
+  /// thread and then clears the interrupt status of an interrupted thread whenever it is called,
+  /// which would make a question impossible to cancel. Its own configuration has no timer.
   OWLReasoner createReasoner(Set<OWLAxiom> axioms) {
     OWLOntology ontology;
     try {
@@ -99,7 +117,9 @@ final class CheckedReasonerFactory {
       // Only happens when the ontology name is taken, and a new manager holds no ontologies.
       throw new IllegalStateException("Could not create an ontology in a new manager", e);
     }
-    return factory.createReasoner(ontology, new SimpleConfiguration());
+    OWLReasonerConfiguration configuration =
+        factory instanceof ReasonerFactory ? new Configuration() : new SimpleConfiguration();
+    return factory.createReasoner(ontology, configuration);
   }
 
   private void askBasicQuestions() {
@@ -157,20 +177,25 @@ final class CheckedReasonerFactory {
     OWLClassExpression justX = df.getOWLObjectOneOf(x);
     OWLReasoner reasoner = null;
     try {
+      EntailmentChecker.requireNotInterrupted();
       reasoner = createReasoner(Set.of(df.getOWLClassAssertionAxiom(a, x)));
-      return !reasoner.isSatisfiable(Concepts.and(List.of(justX, Concepts.not(a))))
-          && reasoner.isSatisfiable(Concepts.and(List.of(justX, b)));
-    } catch (RuntimeException e) {
+      OWLReasoner loaded = reasoner;
+      return answer(loaded, r -> !r.isSatisfiable(Concepts.and(List.of(justX, Concepts.not(a)))))
+          && answer(loaded, r -> r.isSatisfiable(Concepts.and(List.of(justX, b))));
+    } catch (ReasoningInterruptedException interrupted) {
+      throw interrupted;
+    } catch (RuntimeException _) {
       return false;
     } finally {
       if (reasoner != null) {
-        reasoner.dispose();
+        EntailmentChecker.dispose(reasoner);
       }
     }
   }
 
   /// Makes a reasoner for the axioms, asks it the questions, and disposes of it.
   private void withReasoner(Set<OWLAxiom> axioms, Consumer<OWLReasoner> questions) {
+    EntailmentChecker.requireNotInterrupted();
     OWLReasoner reasoner;
     try {
       reasoner = createReasoner(axioms);
@@ -180,12 +205,13 @@ final class CheckedReasonerFactory {
     try {
       questions.accept(reasoner);
     } finally {
-      reasoner.dispose();
+      EntailmentChecker.dispose(reasoner);
     }
   }
 
   /// The reasoner's answer to one question, with any failure reported as a failed check.
   private boolean answer(OWLReasoner reasoner, Predicate<OWLReasoner> question) {
+    EntailmentChecker.requireNotInterrupted();
     try {
       return question.test(reasoner);
     } catch (RuntimeException e) {

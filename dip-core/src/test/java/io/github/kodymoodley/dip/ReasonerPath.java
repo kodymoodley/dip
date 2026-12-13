@@ -17,6 +17,6 @@ enum ReasonerPath {
           case WITH_NOMINALS -> new ReasonerFactory();
           case WITHOUT_NOMINALS -> new HermitWithoutNominals();
         };
-    return DefeasibleReasoner.of(knowledgeBase, factory);
+    return DefeasibleReasoner.builder(knowledgeBase).classicalReasoner(factory).build();
   }
 }

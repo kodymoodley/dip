@@ -1,0 +1,25 @@
+# How to cite DIP. GitHub shows this as "Cite this repository". After the first release is
+# archived on Zenodo, add its DOI here (docs/releasing.md).
+cff-version: 1.2.0
+message: If you use DIP in your research, please cite it as below.
+type: software
+title: 'DIP: defeasible reasoning for OWL ontologies'
+abstract: >-
+  A Java library and command-line tool that computes what follows from an OWL ontology in which
+  some subclass axioms are marked defeasible. It implements preferential, rational, basic
+  relevant, minimal relevant and lexicographic closure for description logics, for classes and
+  for individuals.
+authors:
+  - family-names: Moodley
+    given-names: Kody
+version: 0.1.0
+license: Apache-2.0
+repository-code: https://github.com/kodymoodley/dip
+url: https://kodymoodley.github.io/dip/
+keywords:
+  - defeasible reasoning
+  - description logics
+  - OWL
+  - non-monotonic reasoning
+  - rational closure
+  - KLM

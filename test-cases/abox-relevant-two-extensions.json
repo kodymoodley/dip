@@ -1,0 +1,109 @@
+{
+  "id": "abox-relevant-two-extensions",
+  "title": "Relevant closure gives two extensions where the single-extension shortcut would give one",
+  "source": "Code review 5 (DIP-31): the smallest form of the random knowledge base, seed 34, that shows why relevant closure cannot use the single-extension shortcut (docs/algorithms.md, Section 7)",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "B SubClassOf not C",
+        "B SubClassOf r only C",
+        "B SubClassOf r only (not C)"
+      ]
+    ],
+    "infinite": []
+  },
+  "entailments": [],
+  "abox": {
+    "extensions": {
+      "rational": 1,
+      "basicRelevant": 2,
+      "minimalRelevant": 2,
+      "lexicographic": 2
+    },
+    "instances": [
+      {
+        "individual": "c",
+        "class": "C",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        },
+        "inSome": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "c",
+        "class": "not C",
+        "inEvery": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": false
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "a",
+        "class": "not C",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "inSome": {
+          "rational": false,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "a",
+        "class": "r only C",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        },
+        "inSome": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": true
+        }
+      },
+      {
+        "individual": "a",
+        "class": "r only (not C)",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        },
+        "inSome": {
+          "rational": false,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "basis": "derived: when c gets its defaults first, c is not C, so a can keep B SubClassOf r only (not C) but not B SubClassOf r only C; when a goes first, the two r-defaults conflict for a and relevant closure drops both"
+      }
+    ]
+  },
+  "ontology": "abox-relevant-two-extensions.ofn"
+}

@@ -2,10 +2,8 @@ package io.github.kodymoodley.dip;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -84,16 +82,12 @@ final class DefaultSelection {
       Ranking ranking, Predicate<Collection<Default>> fits) {
     List<List<Default>> partialBases = List.of(List.of());
     for (int k = ranking.highestRank(); k >= 0; k--) {
-      List<Default> rank = ranking.ranks().get(k);
-      // The subsets of each size are built once per rank and shared by every partial basis.
-      Map<Integer, List<List<Default>>> subsetsBySize = new HashMap<>();
+      List<Default> rank = List.copyOf(ranking.ranks().get(k));
       List<List<Default>> best = new ArrayList<>();
       int bestSize = 0;
       for (List<Default> partial : partialBases) {
         for (int size = rank.size(); size >= bestSize; size--) {
-          List<List<Default>> subsets =
-              subsetsBySize.computeIfAbsent(size, n -> Subsets.ofSize(rank, n));
-          for (List<Default> subset : subsets) {
+          for (List<Default> subset : Subsets.ofSize(rank, size)) {
             List<Default> candidate = new ArrayList<>(partial);
             candidate.addAll(subset);
             if (fits.test(candidate)) {
@@ -157,7 +151,7 @@ final class DefaultSelection {
 
   /// The defaults of the justification that have its lowest rank (RelC Definition 5).
   private static Set<Default> lowestRankedPart(Ranking ranking, Set<Default> justification) {
-    for (List<Default> rank : ranking.ranks()) {
+    for (Set<Default> rank : ranking.ranks()) {
       Set<Default> part = new HashSet<>(rank);
       part.retainAll(justification);
       if (!part.isEmpty()) {

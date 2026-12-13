@@ -36,7 +36,7 @@ DIP needs Java 25 or later.
 Ask a question about an ontology:
 
 ```
-$ java -jar dip.jar entails birds.owl "Penguin SubClassOf HasWings"
+$ java -jar dip.jar entails test-cases/drowning-penguins.ofn "Penguin SubClassOf HasWings"
 Penguin SubClassOf HasWings
   strict            no
   preferential      no
@@ -50,7 +50,9 @@ From Java, start with `DefeasibleReasoner`:
 
 ```java
 try (DefeasibleReasoner reasoner = DefeasibleReasoner.of(KnowledgeBase.from(ontology))) {
-  boolean penguinsFly = reasoner.entailsDefault(Closure.RATIONAL, penguin, flies);
+  if (reasoner.isConsistent()) {
+    boolean penguinsFly = reasoner.entailsDefault(Closure.RATIONAL, penguin, flies);
+  }
 }
 ```
 
@@ -62,12 +64,41 @@ try (DefeasibleReasoner reasoner = DefeasibleReasoner.of(KnowledgeBase.from(onto
   definition each part follows.
 - [Proofs](docs/proofs.md) of results the specification uses that are not in the papers.
 - [Ranking file format](docs/ranking-format.md): the file a saved ranking is written to.
+- [Architecture](docs/architecture.md): how the code is laid out, for people who change it.
 - [API documentation](https://kodymoodley.github.io/dip/api/) of the library, made from its
   doc comments.
 - [Releasing](https://github.com/kodymoodley/dip/blob/main/docs/releasing.md): how a release is
   published.
 - [Audit of the legacy plugin](https://github.com/kodymoodley/dip/blob/main/docs/audit.md):
   where the legacy plugin differs from the specification, and why.
+- [Changes](https://github.com/kodymoodley/dip/blob/main/CHANGELOG.md) in each release, with
+  changes to answers first.
+- [Contributing](https://github.com/kodymoodley/dip/blob/main/CONTRIBUTING.md), including how
+  to report a wrong answer, and [security](https://github.com/kodymoodley/dip/blob/main/SECURITY.md).
+
+## Limitations
+
+- **Defaults apply only to the element being described**, not to the elements it is linked to by
+  roles. This is how the closures in the papers work (specification, Section 6.7, and the test
+  case `boss-worker`).
+- **Preferential closure answers questions about classes only.** No paper defines it for
+  individuals.
+- **Questions about individuals** in basic relevant, minimal relevant and lexicographic closure
+  follow a construction that the specification adapts from rational closure, because the papers
+  leave these as future work (specification, Section 7). An individual named only in the
+  question gets no defaults.
+- **The work grows quickly with the number of linked individuals.** Individuals linked by role
+  assertions are reasoned about together, and the number of orders to try grows with the
+  factorial of the size of a linked group.
+- **The results are proved for the description logic ALC**, and the papers state that they carry
+  over up to SHIQ. DIP warns about constructs beyond SHIQ, such as nominals.
+- **The classical reasoner must be complete for at least ALC**, even for an ontology in a smaller
+  language such as EL, because DIP's checks use negation and disjunction.
+
+## Citing
+
+If you use DIP in research, please cite it: GitHub's "Cite this repository" button gives the
+reference from [CITATION.cff](https://github.com/kodymoodley/dip/blob/main/CITATION.cff).
 
 ## Layout
 
@@ -100,7 +131,13 @@ bash reference/run.sh issue-1-special-penguin # one case
 - that the code compiles without warnings (`-Xlint:all -Werror`);
 - nullness, with NullAway: in packages marked `@NullMarked`, nothing may be null unless it is marked `@Nullable`;
 - the doc comments of `dip-core`, which must build without warnings;
-- the formatting, with google-java-format. Run `./mvnw spotless:apply` to fix it.
+- the formatting, with google-java-format. Run `./mvnw spotless:apply` to fix it;
+- that the tests cover enough of `dip-core`, with JaCoCo. The report is in
+  `dip-core/target/site/jacoco/index.html`.
+
+Slower checks run each night: mutation testing, and the random tests on new seeds
+([CONTRIBUTING.md](https://github.com/kodymoodley/dip/blob/main/CONTRIBUTING.md) says how to run
+them yourself).
 
 ## Licence
 

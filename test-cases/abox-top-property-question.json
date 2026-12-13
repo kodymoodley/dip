@@ -1,0 +1,104 @@
+{
+  "id": "abox-top-property-question",
+  "title": "A question that uses the top object property involves every cluster",
+  "source": "Code review 5 (DIP-01): a and b share no assertion, so they are in different clusters, but the top object property links every pair of individuals",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "Person SubClassOf Friendly"
+      ]
+    ],
+    "infinite": []
+  },
+  "entailments": [
+    {
+      "query": "Person |~ Friendly",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived"
+    }
+  ],
+  "abox": {
+    "extensions": {
+      "rational": 1,
+      "basicRelevant": 1,
+      "minimalRelevant": 1,
+      "lexicographic": 1
+    },
+    "instances": [
+      {
+        "individual": "a",
+        "class": "topObjectProperty some Person",
+        "inEvery": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "basis": "derived: b is a Person, and the top object property links a to b"
+      },
+      {
+        "individual": "a",
+        "class": "topObjectProperty some Friendly",
+        "inEvery": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "basis": "derived: b is presumably Friendly in every extension, and the top object property links a to b"
+      },
+      {
+        "individual": "a",
+        "class": "Friendly",
+        "inEvery": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        },
+        "inSome": {
+          "rational": false,
+          "basicRelevant": false,
+          "minimalRelevant": false,
+          "lexicographic": false
+        }
+      },
+      {
+        "individual": "b",
+        "class": "Friendly",
+        "inEvery": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        },
+        "inSome": {
+          "rational": true,
+          "basicRelevant": true,
+          "minimalRelevant": true,
+          "lexicographic": true
+        }
+      }
+    ]
+  },
+  "ontology": "abox-top-property-question.ofn"
+}

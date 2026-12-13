@@ -20,9 +20,9 @@ final class ClosureOptions {
       description =
           "Answer only for this closure: "
               + ClosureNames.NAMES
-              + ". Can be given more than once. Without it, every closure is answered; for"
-              + " instance, every closure but preferential closure, which has no procedure for"
-              + " individuals.")
+              + ". Can be given more than once. Without it, every closure is answered; for a"
+              + " question about an individual, every closure but preferential closure, which"
+              + " has no procedure for individuals.")
   private List<Closure> named = new ArrayList<>();
 
   /// The closures named with `--closure`, weakest first, or every closure when none were named.

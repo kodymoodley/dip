@@ -1,12 +1,7 @@
 package io.github.kodymoodley.dip;
 
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.EnumMap;
-import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -30,12 +25,13 @@ import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
 /// language and at least ALC can be used (docs/algorithms.md, Section 9).
 ///
 /// The knowledge base is ranked when the reasoner is made, unless a ranking computed before is
-/// given, for example one saved with [SavedRanking]. An inconsistent knowledge base would
+/// given to the [#builder], for example one saved with [SavedRanking]. An inconsistent knowledge base would
 /// make every question hold, so questions about one throw instead; call [#isConsistent] first.
 ///
 /// A question can take long, for example in lexicographic closure or about many individuals.
 /// To stop it, interrupt the thread that asks: the question then throws
-/// [ReasoningInterruptedException] at its next classical check.
+/// [ReasoningInterruptedException] at its next classical check. A classical check itself is not
+/// stopped part way, so a single very hard check still runs to its end first.
 ///
 /// Each instance holds an OWL reasoner, so close it when it is no longer needed. After that,
 /// every question throws `IllegalStateException`. Not thread-safe, because OWL reasoners in
@@ -45,106 +41,115 @@ public final class DefeasibleReasoner implements AutoCloseable {
   private final KnowledgeBase knowledgeBase;
   private final CheckedReasonerFactory factory;
   private final RankedKnowledgeBase ranked;
-
-  /// The extensions of the whole ABox in each closure, worked out when first needed.
-  private final Map<Closure, List<Set<OWLAxiom>>> extensions = new EnumMap<>(Closure.class);
-
-  /// The extensions of each cluster in each closure, worked out when first needed.
-  private final Map<Closure, Map<Set<OWLAxiom>, List<Set<OWLAxiom>>>> clusterExtensions =
-      new EnumMap<>(Closure.class);
-
-  private @Nullable ClusterSplit split;
+  private final IndividualAnswers individuals;
 
   private boolean closed;
 
   /// Only stores its arguments, so it cannot fail after the OWL reasoner of `ranked` exists.
   private DefeasibleReasoner(
-      KnowledgeBase knowledgeBase, CheckedReasonerFactory factory, RankedKnowledgeBase ranked) {
+      KnowledgeBase knowledgeBase,
+      CheckedReasonerFactory factory,
+      RankedKnowledgeBase ranked,
+      Speedups speedups) {
     this.knowledgeBase = knowledgeBase;
     this.factory = factory;
     this.ranked = ranked;
+    this.individuals = new IndividualAnswers(ranked, knowledgeBase.assertions(), speedups);
   }
 
-  /// A reasoner that computes the ranking of the knowledge base now.
-  private static DefeasibleReasoner getReasonerForComputingRanking(
-      KnowledgeBase knowledgeBase, CheckedReasonerFactory factory) {
-    return new DefeasibleReasoner(
-        knowledgeBase, factory, RankedKnowledgeBase.of(knowledgeBase, factory));
-  }
-
-  /// A reasoner that uses a ranking computed before.
-  private static DefeasibleReasoner withRanking(
-      KnowledgeBase knowledgeBase, Ranking ranking, CheckedReasonerFactory factory) {
-    return new DefeasibleReasoner(
-        knowledgeBase, factory, RankedKnowledgeBase.of(knowledgeBase, ranking, factory));
-  }
-
-  /// A reasoner for the knowledge base that uses HermiT for classical checks.
+  /// A reasoner for the knowledge base that uses HermiT for classical checks and ranks the
+  /// knowledge base now. Use [#builder] for another OWL reasoner or a ranking computed before.
   ///
   /// @param knowledgeBase the knowledge base, for example from [KnowledgeBase#from]
   /// @return the reasoner, with the knowledge base ranked
   /// @throws NullPointerException if `knowledgeBase` is null
   /// @throws ReasonerFailureException if HermiT fails on the knowledge base
+  /// @throws ReasoningInterruptedException if the thread is interrupted
   public static DefeasibleReasoner of(KnowledgeBase knowledgeBase) {
-    Objects.requireNonNull(knowledgeBase, "knowledgeBase");
-    return getReasonerForComputingRanking(knowledgeBase, CheckedReasonerFactory.hermit());
+    return builder(knowledgeBase).build();
   }
 
-  /// A reasoner for the knowledge base that uses the given OWL reasoner for classical checks.
+  /// A builder for a reasoner for the knowledge base, to choose the OWL reasoner for classical
+  /// checks or give a ranking computed before.
   ///
   /// @param knowledgeBase the knowledge base, for example from [KnowledgeBase#from]
-  /// @param reasonerFactory makes the OWL reasoner; it must be sound and complete for the
-  ///     ontology's language and at least ALC
-  /// @return the reasoner, with the knowledge base ranked
-  /// @throws NullPointerException if an argument is null
-  /// @throws IllegalArgumentException if the OWL reasoner gets a basic check wrong or fails on it
-  /// @throws ReasonerFailureException if the OWL reasoner fails on the knowledge base
-  public static DefeasibleReasoner of(
-      KnowledgeBase knowledgeBase, OWLReasonerFactory reasonerFactory) {
-    Objects.requireNonNull(knowledgeBase, "knowledgeBase");
-    return getReasonerForComputingRanking(
-        knowledgeBase, CheckedReasonerFactory.check(reasonerFactory));
+  /// @return the builder
+  /// @throws NullPointerException if `knowledgeBase` is null
+  public static Builder builder(KnowledgeBase knowledgeBase) {
+    return new Builder(Objects.requireNonNull(knowledgeBase, "knowledgeBase"));
   }
 
-  /// A reasoner for the knowledge base with a ranking computed before, for example one read by
-  /// [SavedRanking#load], so that the knowledge base is not ranked again. Uses HermiT.
+  /// Chooses how a [DefeasibleReasoner] is made. Each setting is optional:
   ///
-  /// The ranks themselves are not checked, only that the ranking has the defaults and strict
-  /// axioms of the knowledge base. A ranking that was not computed for this knowledge base, by
-  /// [#ranking] or [SavedRanking], gives wrong answers.
+  /// ```java
+  /// try (var reasoner =
+  ///     DefeasibleReasoner.builder(knowledgeBase)
+  ///         .classicalReasoner(new ReasonerFactory())
+  ///         .ranking(SavedRanking.load(knowledgeBase, file))
+  ///         .build()) {
+  ///   // ...
+  /// }
+  /// ```
   ///
-  /// @param knowledgeBase the knowledge base
-  /// @param ranking its ranking
-  /// @return the reasoner
-  /// @throws NullPointerException if an argument is null
-  /// @throws IllegalArgumentException if the ranking does not have the defaults and strict
-  ///     axioms of the knowledge base
-  /// @throws ReasonerFailureException if HermiT fails on the knowledge base
-  public static DefeasibleReasoner of(KnowledgeBase knowledgeBase, Ranking ranking) {
-    Objects.requireNonNull(knowledgeBase, "knowledgeBase");
-    Objects.requireNonNull(ranking, "ranking");
-    return withRanking(knowledgeBase, ranking, CheckedReasonerFactory.hermit());
-  }
+  /// Not thread-safe. Use each builder in one thread.
+  public static final class Builder {
 
-  /// A reasoner for the knowledge base with a ranking computed before, using the given OWL
-  /// reasoner for classical checks. As for [#of(KnowledgeBase, Ranking)], the ranks themselves
-  /// are not checked.
-  ///
-  /// @param knowledgeBase the knowledge base
-  /// @param ranking its ranking
-  /// @param reasonerFactory makes the OWL reasoner; it must be sound and complete for the
-  ///     ontology's language and at least ALC
-  /// @return the reasoner
-  /// @throws NullPointerException if an argument is null
-  /// @throws IllegalArgumentException if the ranking does not have the defaults and strict
-  ///     axioms of the knowledge base, or if the OWL reasoner gets a basic check wrong or fails
-  ///     on it
-  /// @throws ReasonerFailureException if the OWL reasoner fails on the knowledge base
-  public static DefeasibleReasoner of(
-      KnowledgeBase knowledgeBase, Ranking ranking, OWLReasonerFactory reasonerFactory) {
-    Objects.requireNonNull(knowledgeBase, "knowledgeBase");
-    Objects.requireNonNull(ranking, "ranking");
-    return withRanking(knowledgeBase, ranking, CheckedReasonerFactory.check(reasonerFactory));
+    private final KnowledgeBase knowledgeBase;
+    private @Nullable OWLReasonerFactory classicalReasoner;
+    private @Nullable Ranking ranking;
+    private Speedups speedups = Speedups.ON;
+
+    private Builder(KnowledgeBase knowledgeBase) {
+      this.knowledgeBase = knowledgeBase;
+    }
+
+    /// Uses the given OWL reasoner for classical checks instead of HermiT. It must be sound and
+    /// complete for the ontology's language and at least ALC (docs/algorithms.md, Section 9).
+    ///
+    /// @param reasonerFactory makes the OWL reasoner
+    /// @return this builder
+    /// @throws NullPointerException if `reasonerFactory` is null
+    public Builder classicalReasoner(OWLReasonerFactory reasonerFactory) {
+      this.classicalReasoner = Objects.requireNonNull(reasonerFactory, "reasonerFactory");
+      return this;
+    }
+
+    /// Uses a ranking computed before for this knowledge base, by [DefeasibleReasoner#ranking]
+    /// or [SavedRanking#load], so that the knowledge base is not ranked again.
+    ///
+    /// @param ranking the ranking
+    /// @return this builder
+    /// @throws NullPointerException if `ranking` is null
+    public Builder ranking(Ranking ranking) {
+      this.ranking = Objects.requireNonNull(ranking, "ranking");
+      return this;
+    }
+
+    /// Switches the speed-ups of [Speedups] on or off. For tests: no answer depends on them.
+    Builder speedups(Speedups setting) {
+      this.speedups = Objects.requireNonNull(setting, "setting");
+      return this;
+    }
+
+    /// Makes the reasoner: checks the OWL reasoner, then ranks the knowledge base, unless a
+    /// ranking was given, and checks whether the knowledge base is consistent.
+    ///
+    /// @return the reasoner
+    /// @throws IllegalArgumentException if the OWL reasoner gets a basic check wrong or fails on
+    ///     it, or if the ranking was computed for a different knowledge base
+    /// @throws ReasonerFailureException if the OWL reasoner fails on the knowledge base
+    /// @throws ReasoningInterruptedException if the thread is interrupted
+    public DefeasibleReasoner build() {
+      OWLReasonerFactory chosen = classicalReasoner;
+      CheckedReasonerFactory checked =
+          chosen == null ? CheckedReasonerFactory.hermit() : CheckedReasonerFactory.check(chosen);
+      Ranking given = ranking;
+      RankedKnowledgeBase ranked =
+          given == null
+              ? RankedKnowledgeBase.of(knowledgeBase, checked)
+              : RankedKnowledgeBase.of(knowledgeBase, given, checked);
+      return new DefeasibleReasoner(knowledgeBase, checked, ranked, speedups);
+    }
   }
 
   /// The ranking of the defaults. Available even when the knowledge base is inconsistent, to
@@ -191,7 +196,7 @@ public final class DefeasibleReasoner implements AutoCloseable {
   /// @throws NullPointerException if an argument is null
   /// @throws IllegalStateException if the knowledge base is inconsistent or the reasoner is closed
   /// @throws ReasonerFailureException if the OWL reasoner fails
-  public boolean entailsSubsumption(OWLClassExpression sub, OWLClassExpression sup) {
+  public boolean entailsStrictSubsumption(OWLClassExpression sub, OWLClassExpression sup) {
     Objects.requireNonNull(sub, "sub");
     Objects.requireNonNull(sup, "sup");
     requireConsistent();
@@ -220,7 +225,7 @@ public final class DefeasibleReasoner implements AutoCloseable {
       return true;
     }
     return switch (closure) {
-      case PREFERENTIAL -> preferential(sub, sup);
+      case PREFERENTIAL -> PreferentialClosure.entails(knowledgeBase, factory, sub, sup);
       case RATIONAL, BASIC_RELEVANT, MINIMAL_RELEVANT, LEXICOGRAPHIC -> {
         Predicate<Collection<Default>> fitsSub = defaults -> ranked.fits(defaults, sub);
         yield DefaultSelection.choices(closure, ranked.ranking(), fitsSub).stream()
@@ -239,7 +244,7 @@ public final class DefeasibleReasoner implements AutoCloseable {
   /// @throws NullPointerException if an argument is null
   /// @throws IllegalStateException if the knowledge base is inconsistent or the reasoner is closed
   /// @throws ReasonerFailureException if the OWL reasoner fails
-  public boolean entailsInstance(OWLNamedIndividual individual, OWLClassExpression concept) {
+  public boolean entailsStrictInstance(OWLNamedIndividual individual, OWLClassExpression concept) {
     Objects.requireNonNull(individual, "individual");
     Objects.requireNonNull(concept, "concept");
     requireConsistent();
@@ -272,9 +277,8 @@ public final class DefeasibleReasoner implements AutoCloseable {
   /// @throws ReasonerFailureException if the OWL reasoner fails
   public boolean entailsInstanceInEveryExtension(
       Closure closure, OWLNamedIndividual individual, OWLClassExpression concept) {
-    Objects.requireNonNull(concept, "concept");
-    return extensionsFor(closure, individual, concept).stream()
-        .allMatch(extension -> ranked.entailsInstance(extension, individual, concept));
+    requireQuestionAboutIndividual(closure, individual, concept);
+    return individuals.inEveryExtension(closure, individual, concept);
   }
 
   /// Whether `concept(individual)` follows in at least one extension of the assertions in the
@@ -293,9 +297,8 @@ public final class DefeasibleReasoner implements AutoCloseable {
   /// @throws ReasonerFailureException if the OWL reasoner fails
   public boolean entailsInstanceInSomeExtension(
       Closure closure, OWLNamedIndividual individual, OWLClassExpression concept) {
-    Objects.requireNonNull(concept, "concept");
-    return extensionsFor(closure, individual, concept).stream()
-        .anyMatch(extension -> ranked.entailsInstance(extension, individual, concept));
+    requireQuestionAboutIndividual(closure, individual, concept);
+    return individuals.inSomeExtension(closure, individual, concept);
   }
 
   /// Whether the axiom follows in the given closure, asked the usual way for its type:
@@ -350,26 +353,16 @@ public final class DefeasibleReasoner implements AutoCloseable {
   /// The distinct extensions of the assertions in the given closure (docs/algorithms.md,
   /// Section 7). Each one holds the assertions of the knowledge base and, for each individual
   /// named in them that gets defaults, the assertion that it satisfies their materialisations.
-  /// Rational closure often has one extension; individuals linked by roles can have several.
+  /// There are as many as the combinations of the extensions of each cluster, which can be very
+  /// many, so this is for tests only.
   ///
-  /// @param closure the closure to use; not preferential closure
-  /// @return the extensions, at least one
-  /// @throws NullPointerException if `closure` is null
-  /// @throws IllegalArgumentException for [Closure#PREFERENTIAL], which has no procedure for
-  ///     individuals
+  /// @throws IllegalArgumentException for [Closure#PREFERENTIAL]
   /// @throws IllegalStateException if the knowledge base is inconsistent or the reasoner is closed
-  /// @throws ReasonerFailureException if the OWL reasoner fails
-  public List<Set<OWLAxiom>> extensions(Closure closure) {
+  List<Set<OWLAxiom>> extensions(Closure closure) {
     Objects.requireNonNull(closure, "closure");
     requireClosureForIndividuals(closure);
     requireConsistent();
-    List<Set<OWLAxiom>> known = extensions.get(closure);
-    if (known != null) {
-      return known;
-    }
-    List<Set<OWLAxiom>> combined = combinedExtensions(closure, split().clusters());
-    extensions.put(closure, combined);
-    return combined;
+    return individuals.extensions(closure);
   }
 
   /// Disposes of the OWL reasoner. After that, every question throws `IllegalStateException`.
@@ -382,109 +375,6 @@ public final class DefeasibleReasoner implements AutoCloseable {
     }
   }
 
-  /// The extensions that the answers about the individual come from (docs/algorithms.md,
-  /// Section 7, "Clusters"): every combination of one extension of each cluster that the
-  /// question involves. Those are the individual's own cluster and the cluster of each
-  /// individual that the concept names, such as John in `friendOf value John`. When something
-  /// other than the assertions can link individuals, the question involves all of them.
-  ///
-  /// An individual not named in the assertions has no assertions, so it is given its defaults
-  /// after the others, at the end of each of these extensions.
-  private List<Set<OWLAxiom>> extensionsFor(
-      Closure closure, OWLNamedIndividual individual, OWLClassExpression concept) {
-    Objects.requireNonNull(closure, "closure");
-    Objects.requireNonNull(individual, "individual");
-    requireClosureForIndividuals(closure);
-    requireConsistent();
-    ClusterSplit split = split();
-    Set<Set<OWLAxiom>> involved = new LinkedHashSet<>();
-    Set<OWLAxiom> own = split.clusterOf().get(individual);
-    if (own != null) {
-      involved.add(own);
-    }
-    if (split.independent()) {
-      for (OWLNamedIndividual named : concept.individualsInSignature().toList()) {
-        Set<OWLAxiom> cluster = split.clusterOf().get(named);
-        if (cluster != null) {
-          involved.add(cluster);
-        }
-      }
-    } else {
-      involved.addAll(split.clusters());
-    }
-    List<Set<OWLAxiom>> combined = combinedExtensions(closure, involved);
-    if (own != null) {
-      return combined;
-    }
-    Set<Set<OWLAxiom>> withIndividual = new LinkedHashSet<>();
-    for (Set<OWLAxiom> extension : combined) {
-      withIndividual.addAll(Extensions.afterDefaultsGiven(closure, ranked, extension, individual));
-    }
-    return List.copyOf(withIndividual);
-  }
-
-  /// Every combination of one extension of each of the clusters. Clusters share no individuals,
-  /// so the combinations are distinct. One combination, the empty set, when there are no
-  /// clusters.
-  private List<Set<OWLAxiom>> combinedExtensions(
-      Closure closure, Collection<Set<OWLAxiom>> clusters) {
-    List<Set<OWLAxiom>> combined = List.of(Set.of());
-    for (Set<OWLAxiom> cluster : clusters) {
-      List<Set<OWLAxiom>> next = new ArrayList<>();
-      for (Set<OWLAxiom> before : combined) {
-        for (Set<OWLAxiom> part : clusterExtensions(closure, cluster)) {
-          Set<OWLAxiom> union = new LinkedHashSet<>(before);
-          union.addAll(part);
-          next.add(Ordered.copyOf(union));
-        }
-      }
-      combined = next;
-    }
-    return List.copyOf(combined);
-  }
-
-  /// The extensions of one cluster in the closure, worked out when first needed.
-  private List<Set<OWLAxiom>> clusterExtensions(Closure closure, Set<OWLAxiom> cluster) {
-    Map<Set<OWLAxiom>, List<Set<OWLAxiom>>> byCluster =
-        clusterExtensions.computeIfAbsent(closure, _ -> new HashMap<>());
-    List<Set<OWLAxiom>> known = byCluster.get(cluster);
-    if (known != null) {
-      return known;
-    }
-    List<Set<OWLAxiom>> found = Extensions.of(closure, ranked, cluster);
-    byCluster.put(cluster, found);
-    return found;
-  }
-
-  /// How the assertions split into clusters, worked out when first needed.
-  private ClusterSplit split() {
-    ClusterSplit known = split;
-    if (known != null) {
-      return known;
-    }
-    Set<OWLAxiom> assertions = knowledgeBase.assertions();
-    boolean independent = Clusters.independent(ranked.ranking(), assertions);
-    List<Set<OWLAxiom>> clusters =
-        independent || assertions.isEmpty() ? Clusters.of(assertions) : List.of(assertions);
-    Map<OWLNamedIndividual, Set<OWLAxiom>> clusterOf = new HashMap<>();
-    for (Set<OWLAxiom> cluster : clusters) {
-      for (OWLNamedIndividual individual : Extensions.individualsOf(cluster)) {
-        clusterOf.put(individual, cluster);
-      }
-    }
-    ClusterSplit found = new ClusterSplit(independent, clusters, Map.copyOf(clusterOf));
-    split = found;
-    return found;
-  }
-
-  /// The clusters of the assertions, the cluster of each individual named in them, and whether
-  /// nothing but the assertions links individuals. When something else can, all assertions form
-  /// one cluster.
-  private record ClusterSplit(
-      boolean independent,
-      List<Set<OWLAxiom>> clusters,
-      Map<OWLNamedIndividual, Set<OWLAxiom>> clusterOf) {}
-
   private static OWLNamedIndividual named(OWLIndividual individual, OWLAxiom axiom) {
     if (individual.isAnonymous()) {
       throw new IllegalArgumentException("The question names an anonymous individual: " + axiom);
@@ -492,23 +382,20 @@ public final class DefeasibleReasoner implements AutoCloseable {
     return individual.asOWLNamedIndividual();
   }
 
+  private void requireQuestionAboutIndividual(
+      Closure closure, OWLNamedIndividual individual, OWLClassExpression concept) {
+    Objects.requireNonNull(closure, "closure");
+    Objects.requireNonNull(individual, "individual");
+    Objects.requireNonNull(concept, "concept");
+    requireClosureForIndividuals(closure);
+    requireConsistent();
+  }
+
   private static void requireClosureForIndividuals(Closure closure) {
     if (!closure.appliesToIndividuals()) {
       throw new IllegalArgumentException(
           "Preferential closure has no procedure for questions about individuals "
               + "(docs/algorithms.md, Section 10). Use one of the other closures.");
-    }
-  }
-
-  /// `sub ⊑~ sup` is in the preferential closure exactly when `sub` has infinite rank once the
-  /// default `sub ⊑~ ¬sup` is added and the knowledge base is ranked again (docs/algorithms.md,
-  /// Section 6.3; proof in docs/proofs.md, Section 1). The assertions play no part.
-  private boolean preferential(OWLClassExpression sub, OWLClassExpression sup) {
-    List<Default> defaults = new ArrayList<>(knowledgeBase.defaults());
-    defaults.add(new Default(sub, Concepts.not(sup)));
-    var extended = KnowledgeBase.of(knowledgeBase.strictAxioms(), defaults, Set.of());
-    try (var reranked = RankedKnowledgeBase.of(extended, factory)) {
-      return reranked.rankOf(sub) instanceof Rank.Infinite;
     }
   }
 

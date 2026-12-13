@@ -17,11 +17,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.semanticweb.HermiT.ReasonerFactory;
+import org.semanticweb.owlapi.model.AxiomType;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClass;
 import org.semanticweb.owlapi.model.OWLClassExpression;
 import org.semanticweb.owlapi.model.OWLNamedIndividual;
-import org.semanticweb.owlapi.reasoner.OWLReasonerFactory;
 import org.semanticweb.owlapi.reasoner.structural.StructuralReasonerFactory;
 
 class DefeasibleReasonerTest {
@@ -102,8 +102,8 @@ class DefeasibleReasonerTest {
   @Test
   void strictSubsumptionsComeFromTheStrictAxioms() {
     try (var reasoner = DefeasibleReasoner.of(WINGED_PENGUINS)) {
-      assertThat(reasoner.entailsSubsumption(PENGUIN, BIRD)).isTrue();
-      assertThat(reasoner.entailsSubsumption(BIRD, FLIES)).isFalse();
+      assertThat(reasoner.entailsStrictSubsumption(PENGUIN, BIRD)).isTrue();
+      assertThat(reasoner.entailsStrictSubsumption(BIRD, FLIES)).isFalse();
     }
   }
 
@@ -121,9 +121,11 @@ class DefeasibleReasonerTest {
       assertThatIllegalStateException()
           .isThrownBy(() -> reasoner.entailsDefault(Closure.RATIONAL, BIRD, FLIES))
           .withMessageContaining("inconsistent");
-      assertThatIllegalStateException().isThrownBy(() -> reasoner.entailsSubsumption(BIRD, FLIES));
+      assertThatIllegalStateException()
+          .isThrownBy(() -> reasoner.entailsStrictSubsumption(BIRD, FLIES));
       assertThatIllegalStateException().isThrownBy(() -> reasoner.rankOf(BIRD));
-      assertThatIllegalStateException().isThrownBy(() -> reasoner.entailsInstance(TWEETY, BIRD));
+      assertThatIllegalStateException()
+          .isThrownBy(() -> reasoner.entailsStrictInstance(TWEETY, BIRD));
       assertThatIllegalStateException().isThrownBy(() -> reasoner.extensions(Closure.RATIONAL));
       assertThatIllegalStateException()
           .isThrownBy(
@@ -148,7 +150,7 @@ class DefeasibleReasonerTest {
     try (var reasoner = DefeasibleReasoner.of(TWEETY_THE_PENGUIN)) {
       ranking = reasoner.ranking();
     }
-    try (var reasoner = DefeasibleReasoner.of(TWEETY_THE_PENGUIN, ranking)) {
+    try (var reasoner = DefeasibleReasoner.builder(TWEETY_THE_PENGUIN).ranking(ranking).build()) {
       assertThat(reasoner.ranking()).isEqualTo(ranking);
       assertThat(reasoner.entailsDefault(closure, PENGUIN, HAS_WINGS))
           .isEqualTo(closure != Closure.PREFERENTIAL && closure != Closure.RATIONAL);
@@ -170,7 +172,11 @@ class DefeasibleReasonerTest {
             Set.of(
                 Owl.DF.getOWLClassAssertionAxiom(PENGUIN, TWEETY),
                 Owl.DF.getOWLClassAssertionAxiom(Owl.not(BIRD), TWEETY)));
-    try (var reasoner = DefeasibleReasoner.of(tweetyIsNotABird, ranking, new ReasonerFactory())) {
+    try (var reasoner =
+        DefeasibleReasoner.builder(tweetyIsNotABird)
+            .ranking(ranking)
+            .classicalReasoner(new ReasonerFactory())
+            .build()) {
       assertThat(reasoner.isConsistent()).isFalse();
     }
   }
@@ -182,19 +188,23 @@ class DefeasibleReasonerTest {
       penguinRanking = reasoner.ranking();
     }
     assertThatIllegalArgumentException()
-        .isThrownBy(() -> DefeasibleReasoner.of(INCONSISTENT, penguinRanking));
+        .isThrownBy(() -> DefeasibleReasoner.builder(INCONSISTENT).ranking(penguinRanking).build());
   }
 
   @Test
   void aReasonerThatIgnoresAxiomsIsRejected() {
     assertThatIllegalArgumentException()
-        .isThrownBy(() -> DefeasibleReasoner.of(WINGED_PENGUINS, new StructuralReasonerFactory()));
+        .isThrownBy(() ->
+            DefeasibleReasoner.builder(WINGED_PENGUINS)
+                .classicalReasoner(new StructuralReasonerFactory())
+                .build());
   }
 
   @Test
   void closeDisposesOfEveryReasonerIncludingThoseOfPreferentialQuestions() {
     var recording = new RecordingHermitFactory();
-    try (var reasoner = DefeasibleReasoner.of(WINGED_PENGUINS, recording)) {
+    try (var reasoner =
+        DefeasibleReasoner.builder(WINGED_PENGUINS).classicalReasoner(recording).build()) {
       reasoner.entailsDefault(Closure.PREFERENTIAL, PENGUIN, HAS_WINGS);
     }
     assertThat(recording.disposed).isEqualTo(recording.created);
@@ -203,8 +213,9 @@ class DefeasibleReasonerTest {
   @Test
   void questionsAboutIndividualsDisposeOfTheReasonersTheyMake() {
     var recording = new RecordingHermitFactory();
-    try (var reasoner = DefeasibleReasoner.of(TWEETY_THE_PENGUIN, recording)) {
-      reasoner.entailsInstance(TWEETY, BIRD);
+    try (var reasoner =
+        DefeasibleReasoner.builder(TWEETY_THE_PENGUIN).classicalReasoner(recording).build()) {
+      reasoner.entailsStrictInstance(TWEETY, BIRD);
       reasoner.entailsInstanceInEveryExtension(Closure.LEXICOGRAPHIC, TWEETY, HAS_WINGS);
       reasoner.entailsInstanceInSomeExtension(Closure.BASIC_RELEVANT, NOT_NAMED, HAS_WINGS);
     }
@@ -254,14 +265,18 @@ class DefeasibleReasonerTest {
             .isEqualTo(reasoner.entailsDefault(closure, Owl.THING, concept));
       }
       assertThat(reasoner.entailsInstanceInSomeExtension(closure, NOT_NAMED, FLIES)).isFalse();
+      // The answers that no extension at all would also give are not enough on their own.
+      assertThat(reasoner.entailsInstanceInEveryExtension(closure, NOT_NAMED, PENGUIN)).isFalse();
+      assertThat(reasoner.entailsInstanceInSomeExtension(closure, NOT_NAMED, Owl.not(PENGUIN)))
+          .isTrue();
     }
   }
 
   @Test
   void strictInstancesComeFromTheStrictAxiomsAndTheAssertions() {
     try (var reasoner = DefeasibleReasoner.of(TWEETY_THE_PENGUIN)) {
-      assertThat(reasoner.entailsInstance(TWEETY, BIRD)).isTrue();
-      assertThat(reasoner.entailsInstance(TWEETY, Owl.not(FLIES))).isFalse();
+      assertThat(reasoner.entailsStrictInstance(TWEETY, BIRD)).isTrue();
+      assertThat(reasoner.entailsStrictInstance(TWEETY, Owl.not(FLIES))).isFalse();
     }
   }
 
@@ -303,30 +318,25 @@ class DefeasibleReasonerTest {
   @SuppressWarnings("NullAway") // passes null on purpose
   void nullArgumentsAreRejected() {
     assertThatNullPointerException().isThrownBy(() -> DefeasibleReasoner.of(null));
+    assertThatNullPointerException().isThrownBy(() -> DefeasibleReasoner.builder(null));
     assertThatNullPointerException()
-        .isThrownBy(() -> DefeasibleReasoner.of(WINGED_PENGUINS, (OWLReasonerFactory) null));
+        .isThrownBy(() -> DefeasibleReasoner.builder(WINGED_PENGUINS).classicalReasoner(null));
     assertThatNullPointerException()
-        .isThrownBy(() -> DefeasibleReasoner.of(WINGED_PENGUINS, (Ranking) null));
+        .isThrownBy(() -> DefeasibleReasoner.builder(WINGED_PENGUINS).ranking(null));
     try (var reasoner = DefeasibleReasoner.of(WINGED_PENGUINS)) {
-      Ranking ranking = reasoner.ranking();
-      assertThatNullPointerException()
-          .isThrownBy(() -> DefeasibleReasoner.of(null, ranking, new ReasonerFactory()));
-      assertThatNullPointerException()
-          .isThrownBy(
-              () -> DefeasibleReasoner.of(WINGED_PENGUINS, (Ranking) null, new ReasonerFactory()));
-      assertThatNullPointerException()
-          .isThrownBy(
-              () -> DefeasibleReasoner.of(WINGED_PENGUINS, ranking, (OWLReasonerFactory) null));
       assertThatNullPointerException().isThrownBy(() -> reasoner.entailsDefault(null, BIRD, FLIES));
       assertThatNullPointerException()
           .isThrownBy(() -> reasoner.entailsDefault(Closure.RATIONAL, null, FLIES));
       assertThatNullPointerException()
           .isThrownBy(() -> reasoner.entailsDefault(Closure.RATIONAL, BIRD, null));
-      assertThatNullPointerException().isThrownBy(() -> reasoner.entailsSubsumption(null, FLIES));
-      assertThatNullPointerException().isThrownBy(() -> reasoner.entailsSubsumption(BIRD, null));
+      assertThatNullPointerException()
+          .isThrownBy(() -> reasoner.entailsStrictSubsumption(null, FLIES));
+      assertThatNullPointerException()
+          .isThrownBy(() -> reasoner.entailsStrictSubsumption(BIRD, null));
       assertThatNullPointerException().isThrownBy(() -> reasoner.rankOf(null));
-      assertThatNullPointerException().isThrownBy(() -> reasoner.entailsInstance(null, BIRD));
-      assertThatNullPointerException().isThrownBy(() -> reasoner.entailsInstance(TWEETY, null));
+      assertThatNullPointerException().isThrownBy(() -> reasoner.entailsStrictInstance(null, BIRD));
+      assertThatNullPointerException()
+          .isThrownBy(() -> reasoner.entailsStrictInstance(TWEETY, null));
       assertThatNullPointerException().isThrownBy(() -> reasoner.extensions(null));
       assertThatNullPointerException()
           .isThrownBy(() -> reasoner.entailsInstanceInEveryExtension(null, TWEETY, BIRD));
@@ -382,6 +392,10 @@ class DefeasibleReasonerTest {
     try (var reasoner = DefeasibleReasoner.of(nominal)) {
       assertThat(reasoner.entailsInstanceInEveryExtension(Closure.RATIONAL, TWEETY, Owl.not(FLIES)))
           .isTrue();
+      assertThat(reasoner.entailsInstanceInEveryExtension(Closure.RATIONAL, TWEETY, FLIES))
+          .isFalse();
+      assertThat(reasoner.entailsInstanceInSomeExtension(Closure.RATIONAL, TWEETY, Owl.not(FLIES)))
+          .isTrue();
       assertThat(reasoner.entailsDefault(Closure.RATIONAL, Owl.THING, Owl.not(FLIES))).isFalse();
     }
   }
@@ -393,10 +407,12 @@ class DefeasibleReasonerTest {
     assertThatIllegalStateException().isThrownBy(reasoner::ranking).withMessageContaining("closed");
     assertThatIllegalStateException().isThrownBy(reasoner::isConsistent);
     assertThatIllegalStateException().isThrownBy(() -> reasoner.rankOf(BIRD));
-    assertThatIllegalStateException().isThrownBy(() -> reasoner.entailsSubsumption(BIRD, FLIES));
+    assertThatIllegalStateException()
+        .isThrownBy(() -> reasoner.entailsStrictSubsumption(BIRD, FLIES));
     assertThatIllegalStateException()
         .isThrownBy(() -> reasoner.entailsDefault(Closure.RATIONAL, BIRD, FLIES));
-    assertThatIllegalStateException().isThrownBy(() -> reasoner.entailsInstance(TWEETY, BIRD));
+    assertThatIllegalStateException()
+        .isThrownBy(() -> reasoner.entailsStrictInstance(TWEETY, BIRD));
     assertThatIllegalStateException().isThrownBy(() -> reasoner.extensions(Closure.RATIONAL));
     assertThatIllegalStateException()
         .isThrownBy(() -> reasoner.entailsInstanceInEveryExtension(Closure.RATIONAL, TWEETY, BIRD));
@@ -407,7 +423,7 @@ class DefeasibleReasonerTest {
   @Test
   void closingTwiceDisposesOfTheReasonerOnce() {
     var recording = new RecordingHermitFactory();
-    var reasoner = DefeasibleReasoner.of(WINGED_PENGUINS, recording);
+    var reasoner = DefeasibleReasoner.builder(WINGED_PENGUINS).classicalReasoner(recording).build();
     reasoner.close();
     reasoner.close();
     assertThat(recording.disposed).isEqualTo(recording.created);
@@ -437,6 +453,65 @@ class DefeasibleReasonerTest {
     }
   }
 
+  /// The interrupt comes while the reasoner is being checked, the first step of making it.
+  @Test
+  void anInterruptWhileTheReasonerIsCheckedStopsIt() {
+    var recording = new RecordingHermitFactory();
+    recording.interruptDuringCheckOf = _ -> true;
+    try {
+      assertThatExceptionOfType(ReasoningInterruptedException.class)
+          .isThrownBy(() ->
+              DefeasibleReasoner.builder(TWEETY_THE_PENGUIN).classicalReasoner(recording).build());
+      assertThat(Thread.currentThread().isInterrupted()).isTrue();
+    } finally {
+      assertThat(Thread.interrupted()).isTrue();
+    }
+  }
+
+  /// The interrupt comes while the assertions are checked, the last step of making the reasoner.
+  /// It is kept, so the first question stops.
+  @Test
+  void anInterruptWhileTheAssertionsAreCheckedIsKept() {
+    var recording = new RecordingHermitFactory();
+    recording.interruptDuringCheckOf =
+        ontology ->
+            ontology
+                .individualsInSignature()
+                .anyMatch(i -> i.getIRI().toString().startsWith(Owl.NAMESPACE));
+    try {
+      try (var reasoner =
+          DefeasibleReasoner.builder(TWEETY_THE_PENGUIN).classicalReasoner(recording).build()) {
+        assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        assertThatExceptionOfType(ReasoningInterruptedException.class)
+            .isThrownBy(() -> reasoner.entailsDefault(Closure.RATIONAL, PENGUIN, FLIES));
+      }
+    } finally {
+      assertThat(Thread.interrupted()).isTrue();
+    }
+  }
+
+  /// Preferential closure ranks the knowledge base again. The interrupt comes while HermiT loads
+  /// T* with the defaults of infinite rank, just before the previous reasoner is disposed of.
+  @Test
+  void anInterruptDuringAPreferentialQuestionStopsIt() {
+    var recording = new RecordingHermitFactory();
+    try (var reasoner =
+        DefeasibleReasoner.builder(WINGED_PENGUINS).classicalReasoner(recording).build()) {
+      // T*, the strict axiom and the two Penguin defaults of infinite rank, is the only
+      // ontology with three SubClassOf axioms that the question loads.
+      recording.interruptDuringCheckOf =
+          ontology -> ontology.getAxiomCount(AxiomType.SUBCLASS_OF) >= 3;
+      try {
+        assertThatExceptionOfType(ReasoningInterruptedException.class)
+            .isThrownBy(
+                () -> reasoner.entailsDefault(Closure.PREFERENTIAL, PENGUIN, Owl.not(FLIES)));
+        assertThat(Thread.currentThread().isInterrupted()).isTrue();
+      } finally {
+        assertThat(Thread.interrupted()).isTrue();
+      }
+    }
+  }
+
   /// A question about one individual needs only that individual's cluster, and with no links
   /// between individuals rational closure finds the only extension at once
   /// (docs/algorithms.md, Section 7). Without these, the question loaded about 1,500 reasoners.
@@ -450,7 +525,7 @@ class DefeasibleReasonerTest {
     var kb =
         KnowledgeBase.of(WINGED_PENGUINS.strictAxioms(), WINGED_PENGUINS.defaults(), assertions);
     var recording = new RecordingHermitFactory();
-    try (var reasoner = DefeasibleReasoner.of(kb, recording)) {
+    try (var reasoner = DefeasibleReasoner.builder(kb).classicalReasoner(recording).build()) {
       assertThat(
               reasoner.entailsInstanceInEveryExtension(
                   Closure.RATIONAL, Owl.individual("i0"), Owl.not(FLIES)))
@@ -479,7 +554,7 @@ class DefeasibleReasonerTest {
     var notFriendOfJohn =
         Owl.not(Owl.DF.getOWLObjectHasValue(Owl.property("friendOf"), Owl.individual("john")));
     try (var reasoner = DefeasibleReasoner.of(LONELY_JOHN)) {
-      assertThat(reasoner.entailsInstance(Owl.individual("kody"), notFriendOfJohn)).isTrue();
+      assertThat(reasoner.entailsStrictInstance(Owl.individual("kody"), notFriendOfJohn)).isTrue();
       assertThat(
               reasoner.entailsInstanceInEveryExtension(
                   closure, Owl.individual("kody"), notFriendOfJohn))

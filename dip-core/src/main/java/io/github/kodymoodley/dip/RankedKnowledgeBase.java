@@ -23,7 +23,12 @@ final class RankedKnowledgeBase implements AutoCloseable {
 
   /// How many answers each cache holds. Questions about individuals ask the same classical
   /// questions many times, for different closures and orders of the individuals.
-  private static final int CACHE_SIZE = 10_000;
+  private static final int CACHE_ANSWERS = 10_000;
+
+  /// How many axioms or defaults the questions in each cache may hold in all. A question about
+  /// consistency holds a copy of the assertions, so this keeps a large ABox from filling the
+  /// memory with them.
+  private static final long CACHE_SIZE = 1_000_000;
 
   private final Ranking ranking;
   private final EntailmentChecker strictChecker;
@@ -32,9 +37,10 @@ final class RankedKnowledgeBase implements AutoCloseable {
   /// Whether a set of defaults fits a concept.
   private record FitsQuestion(Set<Default> defaults, OWLClassExpression concept) {}
 
-  private final AnswerCache<FitsQuestion, Boolean> fitsAnswers = new AnswerCache<>(CACHE_SIZE);
+  private final AnswerCache<FitsQuestion, Boolean> fitsAnswers =
+      new AnswerCache<>(CACHE_ANSWERS, CACHE_SIZE, q -> q.defaults().size() + 1);
   private final AnswerCache<Set<OWLAxiom>, Boolean> consistencyAnswers =
-      new AnswerCache<>(CACHE_SIZE);
+      new AnswerCache<>(CACHE_ANSWERS, CACHE_SIZE, Set::size);
 
   /// Whether the reasoner answers questions about nominals (see [#isConsistentWith(Set,
   /// OWLNamedIndividual, OWLClassExpression)]).
@@ -73,6 +79,8 @@ final class RankedKnowledgeBase implements AutoCloseable {
     // finally block, unlike a catch, also covers errors such as StackOverflowError.
     boolean handedOver = false;
     try {
+      // Ends because each pass that does not return removes at least one default from
+      // `remaining`: the totally exceptional ones, which are not empty then.
       while (true) {
         List<List<Default>> sequence = exceptionalitySequence(checker, remaining);
         List<Default> totallyExceptional = sequence.getLast();
@@ -81,6 +89,7 @@ final class RankedKnowledgeBase implements AutoCloseable {
           // the knowledge base makes the ranking the same as one read back by SavedRanking.
           var ranking =
               new Ranking(
+                  Fingerprint.of(knowledgeBase),
                   strictAxioms,
                   ranksOf(sequence),
                   Ordered.intersection(knowledgeBase.defaults(), infiniteRank));
@@ -115,16 +124,15 @@ final class RankedKnowledgeBase implements AutoCloseable {
   /// the knowledge base is not ranked again. Only checks whether it is consistent (Section 5).
   ///
   /// @throws NullPointerException if an argument is null
-  /// @throws IllegalArgumentException if the ranking does not have the defaults and strict
-  ///     axioms of the knowledge base
+  /// @throws IllegalArgumentException if the ranking was computed for a different knowledge base
   /// @throws ReasonerFailureException if the reasoner fails
   static RankedKnowledgeBase of(
       KnowledgeBase knowledgeBase, Ranking ranking, CheckedReasonerFactory factory) {
     Objects.requireNonNull(knowledgeBase, "knowledgeBase");
     Objects.requireNonNull(ranking, "ranking");
     Objects.requireNonNull(factory, "factory");
-    if (!ranking.matches(knowledgeBase)) {
-      throw new IllegalArgumentException("The ranking is not a ranking of this knowledge base");
+    if (!ranking.isFor(knowledgeBase)) {
+      throw new IllegalArgumentException("The ranking was computed for a different knowledge base");
     }
     EntailmentChecker checker = EntailmentChecker.of(factory, ranking.strictAxioms());
     boolean handedOver = false;
@@ -160,9 +168,11 @@ final class RankedKnowledgeBase implements AutoCloseable {
   ///
   /// @throws ReasonerFailureException if the reasoner fails
   boolean fits(Collection<Default> defaults, OWLClassExpression concept) {
+    // The key is a hashed copy whose order changes from run to run, so the reasoner gets the
+    // defaults in their own order instead.
     return fitsAnswers.answer(
         new FitsQuestion(Set.copyOf(defaults), concept),
-        q -> fits(strictChecker, q.defaults(), q.concept()));
+        _ -> defaultsFit(strictChecker, defaults, concept));
   }
 
   /// The rank of a concept: the least i from 0 to n + 1 such that the defaults of rank i and
@@ -206,7 +216,8 @@ final class RankedKnowledgeBase implements AutoCloseable {
   ///
   /// @throws ReasonerFailureException if the reasoner fails
   boolean isConsistentWith(Collection<? extends OWLAxiom> axioms) {
-    return consistencyAnswers.answer(Set.copyOf(axioms), a -> isConsistentWith(strictChecker, a));
+    return consistencyAnswers.answer(
+        Set.copyOf(axioms), _ -> consistentTogether(strictChecker, axioms));
   }
 
   /// Whether T*, the assertions and `concept(individual)` are consistent together. Unless the
@@ -275,7 +286,7 @@ final class RankedKnowledgeBase implements AutoCloseable {
     }
   }
 
-  private static boolean fits(
+  private static boolean defaultsFit(
       EntailmentChecker checker, Collection<Default> defaults, OWLClassExpression concept) {
     return checker.isSatisfiable(withDefaultsApplied(defaults, concept));
   }
@@ -292,10 +303,11 @@ final class RankedKnowledgeBase implements AutoCloseable {
       EntailmentChecker checker, List<Default> defaults) {
     List<List<Default>> sequence = new ArrayList<>();
     sequence.add(defaults);
+    // Ends because each set added is a strict subset of the one before it.
     while (true) {
       List<Default> current = sequence.getLast();
       List<Default> exceptional =
-          current.stream().filter(d -> !fits(checker, current, d.antecedent())).toList();
+          current.stream().filter(d -> !defaultsFit(checker, current, d.antecedent())).toList();
       if (exceptional.size() == current.size()) {
         return sequence;
       }
@@ -317,11 +329,11 @@ final class RankedKnowledgeBase implements AutoCloseable {
   private static boolean knowledgeBaseIsConsistent(
       EntailmentChecker strictChecker, Set<OWLAxiom> assertions) {
     return strictChecker.isConsistent()
-        && (assertions.isEmpty() || isConsistentWith(strictChecker, assertions));
+        && (assertions.isEmpty() || consistentTogether(strictChecker, assertions));
   }
 
   /// Whether T*, which `strictChecker` holds, is consistent together with the axioms.
-  private static boolean isConsistentWith(
+  private static boolean consistentTogether(
       EntailmentChecker strictChecker, Collection<? extends OWLAxiom> axioms) {
     try (var withAxioms = strictChecker.with(axioms)) {
       return withAxioms.isConsistent();

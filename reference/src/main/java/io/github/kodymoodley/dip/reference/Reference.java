@@ -106,7 +106,11 @@ public final class Reference {
     return extensions(closure).stream().anyMatch(e -> reasoner.instanceIn(e, individual, concept));
   }
 
-  private Set<Set<OWLAxiom>> extensions(String closure) {
+  /// The distinct extensions of the assertions in the closure with the given name. Each holds
+  /// the assertions and, for each individual, what the reference adds for its defaults.
+  ///
+  /// @throws IllegalArgumentException if the name is not one of those of [#extensionCount]
+  public Set<Set<OWLAxiom>> extensions(String closure) {
     return extensions.computeIfAbsent(
         closure, name -> reasoner.extensions(ReferenceReasoner.aboxClosure(name)));
   }

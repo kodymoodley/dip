@@ -43,12 +43,14 @@ final class Extensions {
   ///
   /// T* together with the assertions must be consistent.
   ///
+  /// The single-extension shortcut is tried first unless `speedups` is [Speedups#OFF].
+  ///
   /// @throws IllegalArgumentException for preferential closure, which has no procedure for
   ///     individuals
   /// @throws ReasonerFailureException if the reasoner fails
   static List<Set<OWLAxiom>> of(
-      Closure closure, RankedKnowledgeBase ranked, Set<OWLAxiom> assertions) {
-    if (singleExtensionPossible(closure)) {
+      Closure closure, RankedKnowledgeBase ranked, Set<OWLAxiom> assertions, Speedups speedups) {
+    if (speedups == Speedups.ON && singleExtensionPossible(closure)) {
       Optional<Set<OWLAxiom>> single = singleExtension(closure, ranked, assertions);
       if (single.isPresent()) {
         return List.of(single.orElseThrow());

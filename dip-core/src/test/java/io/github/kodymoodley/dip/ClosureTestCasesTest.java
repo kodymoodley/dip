@@ -33,7 +33,7 @@ class ClosureTestCasesTest {
           boolean actual =
               parsed.defeasible()
                   ? reasoner.entailsDefault(closure, sub, sup)
-                  : reasoner.entailsSubsumption(sub, sup);
+                  : reasoner.entailsStrictSubsumption(sub, sup);
           softly.assertThat(actual).as("'%s' in %s", query, closure).isEqualTo(expected);
         }
       }

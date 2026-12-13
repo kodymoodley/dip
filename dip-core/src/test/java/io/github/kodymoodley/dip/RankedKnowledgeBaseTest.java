@@ -5,6 +5,7 @@ import static io.github.kodymoodley.dip.Owl.cls;
 import static io.github.kodymoodley.dip.Owl.individual;
 import static io.github.kodymoodley.dip.Owl.sub;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import java.util.List;
 import java.util.Set;
@@ -34,7 +35,7 @@ class RankedKnowledgeBaseTest {
   void anExceptionalDefaultGoesOneRankHigher() {
     try (var ranked = RankedKnowledgeBase.of(KnowledgeBases.PENGUINS, HERMIT)) {
       assertThat(ranked.ranking().ranks())
-          .containsExactly(List.of(BIRDS_FLY), List.of(PENGUINS_DO_NOT_FLY));
+          .isEqualTo(List.of(Set.of(BIRDS_FLY), Set.of(PENGUINS_DO_NOT_FLY)));
     }
   }
 
@@ -73,7 +74,7 @@ class RankedKnowledgeBaseTest {
     var kb = KnowledgeBase.of(Set.of(), List.of(aIsB, aIsNotB, BIRDS_FLY), Set.of());
     try (var ranked = RankedKnowledgeBase.of(kb, HERMIT)) {
       assertThat(ranked.ranking().infiniteRank()).containsExactly(aIsB, aIsNotB);
-      assertThat(ranked.ranking().ranks()).containsExactly(List.of(BIRDS_FLY));
+      assertThat(ranked.ranking().ranks()).isEqualTo(List.of(Set.of(BIRDS_FLY)));
       assertThat(ranked.ranking().strictAxioms())
           .containsExactly(aIsB.asSubClassOf(), aIsNotB.asSubClassOf());
       assertThat(ranked.rankOf(cls("A"))).isEqualTo(new Rank.Infinite());
@@ -155,6 +156,41 @@ class RankedKnowledgeBaseTest {
             List.of(aIsB, aIsNotB, BIRDS_FLY),
             Set.of(DF.getOWLClassAssertionAxiom(BIRD, individual("tweety"))));
     RankedKnowledgeBase.of(kb, factory).close();
+    assertThat(recording.disposed).isEqualTo(recording.created);
+  }
+
+  @Test
+  void aFailureDuringRankingDisposesOfEveryReasoner() {
+    var recording = new RecordingHermitFactory();
+    var factory = CheckedReasonerFactory.check(recording);
+    var aIsB = new Default(cls("A"), cls("B"));
+    var aIsNotB = new Default(cls("A"), Owl.not(cls("B")));
+    var kb = KnowledgeBase.of(Set.of(), List.of(aIsB, aIsNotB, BIRDS_FLY), Set.of());
+    // The first check loads T*; the second, in the second pass of the outer loop, fails, and
+    // so does the retry with the split form.
+    recording.failFromCheckNumber = 2;
+    assertThatExceptionOfType(ReasonerFailureException.class)
+        .isThrownBy(() -> RankedKnowledgeBase.of(kb, factory));
+    assertThat(recording.disposed).isEqualTo(recording.created);
+  }
+
+  @Test
+  void aFailureWhileCheckingTheAssertionsOfASavedRankingDisposesOfEveryReasoner() {
+    var recording = new RecordingHermitFactory();
+    var factory = CheckedReasonerFactory.check(recording);
+    var kb =
+        KnowledgeBase.of(
+            Set.of(),
+            List.of(BIRDS_FLY),
+            Set.of(DF.getOWLClassAssertionAxiom(BIRD, individual("tweety"))));
+    Ranking ranking;
+    try (var ranked = RankedKnowledgeBase.of(kb, HERMIT)) {
+      ranking = ranked.ranking();
+    }
+    // The first check loads T*; the second, of T* with the assertions, fails with its retry.
+    recording.failFromCheckNumber = 2;
+    assertThatExceptionOfType(ReasonerFailureException.class)
+        .isThrownBy(() -> RankedKnowledgeBase.of(kb, ranking, factory));
     assertThat(recording.disposed).isEqualTo(recording.created);
   }
 }
