@@ -177,8 +177,10 @@ public record KnowledgeBase(
   ///   it is read as strict (docs/algorithms.md, Section 2).
   /// - A name that OWLAPI's parser made up for something it could not read, such as a
   ///   restriction with no property. Such names start with `http://org.semanticweb.owlapi/error#`.
-  /// - Statements read as annotations because their property is not declared. In RDF, a role
-  ///   assertion whose role is not declared is read this way, and DIP ignores annotations.
+  /// - Statements read as annotations because their property is not declared, and whose value
+  ///   is an individual, not text. In RDF, a role assertion whose role is not declared is read
+  ///   this way, and DIP ignores annotations. Undeclared properties with text values, such as
+  ///   `dc:title`, are common and are not reported.
   /// - Strict axioms or defaults that use nominals, `Self`, role chains, keys or SWRL rules. The
   ///   results that DIP relies on are proved for ALC and stated to carry over up to SHIQ
   ///   (docs/algorithms.md, Section 1).
@@ -239,12 +241,15 @@ public record KnowledgeBase(
                 + ", which is neither true nor false, so it is read as strict.");
   }
 
-  /// One warning for each property that annotation assertions use but that is not declared as
-  /// an annotation property and is not one of the standard ones, such as `rdfs:label`.
+  /// One warning for each property that annotation assertions use with an individual as the
+  /// value, as a role assertion has, but that is not declared as an annotation property and is
+  /// not one of the standard ones, such as `rdfs:seeAlso`. A text value cannot come from a role
+  /// assertion, so properties such as `dc:title` are left out.
   private static List<String> undeclaredAnnotationProperties(OWLOntology ontology) {
     Map<OWLAnnotationProperty, Long> uses =
         ontology
             .axioms(AxiomType.ANNOTATION_ASSERTION, Imports.INCLUDED)
+            .filter(assertion -> !assertion.getValue().isLiteral())
             .map(OWLAnnotationAssertionAxiom::getProperty)
             .filter(property -> !property.isBuiltIn())
             .filter(property -> !ontology.isDeclared(property, Imports.INCLUDED))

@@ -64,8 +64,9 @@ another OWL reasoner instead of HermiT.
 `KnowledgeBase.warnings(ontology)` lists problems that do not stop DIP from reading an ontology
 but may mean it is not what its author meant: an axiom marked defeasible with a value that is
 neither true nor false, which is read as strict; a name that the parser made up for something
-it could not read; statements read as annotations because their property is not declared,
-which is how RDF reads a role assertion with an undeclared role; and strict axioms or defaults
+it could not read; statements with an individual as their value that were read as
+annotations because their property is not declared, which is how RDF reads a role assertion
+with an undeclared role; and strict axioms or defaults
 beyond SHIQ, such as nominals, where the results DIP relies on are not proved. The command-line
 tool prints them as `warning:` lines.
 

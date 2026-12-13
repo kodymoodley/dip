@@ -175,9 +175,10 @@
   </build>
   <profiles>
     <profile>
-      <!-- Mutation testing: ./mvnw -pl dip-core -am -P mutation verify, which the nightly workflow
-           runs. PIT changes the code in small ways, one change at a time, and checks that some test
-           then fails. The build fails when too few changes are caught. The report is in
+      <!-- Mutation testing: ./mvnw -pl dip-core -am -P mutation verify -Djacoco.skip=true, which
+           the nightly workflow runs. JaCoCo is skipped because PIT would pass its agent on to
+           every JVM it starts. PIT changes the code in small ways, one change at a time, and
+           checks that some test then fails. The build fails when too few changes are caught. The report is in
            target/pit-reports/index.html. It takes about half an hour. -->
       <id>mutation</id>
       <build>

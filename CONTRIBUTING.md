@@ -29,7 +29,7 @@ You need JDK 25. The Maven wrapper downloads the right Maven version.
 ```sh
 ./mvnw verify                              # build and run every test
 ./mvnw spotless:apply                      # format the Java code
-./mvnw -pl dip-core -am -P mutation verify # mutation testing, about half an hour
+./mvnw -pl dip-core -am -P mutation verify -Djacoco.skip=true  # mutation testing, about half an hour
 ```
 
 `./mvnw verify` fails on any compiler warning, on code that is not formatted, on a doc comment

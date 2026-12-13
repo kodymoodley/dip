@@ -22,7 +22,7 @@ final class AnswerCache<Q, A> {
 
   /// A cache that holds at most `maxAnswers` answers to questions whose sizes, as `sizeOf`
   /// measures them, add up to at most `maxSize`. An answer to a question larger than that is
-  /// not kept.
+  /// not kept, and the other answers stay.
   ///
   /// @throws IllegalArgumentException if `maxAnswers` or `maxSize` is not positive
   AnswerCache(int maxAnswers, long maxSize, ToIntFunction<Q> sizeOf) {
@@ -43,8 +43,13 @@ final class AnswerCache<Q, A> {
       return known;
     }
     A answer = ask.apply(question);
+    int questionSize = sizeOf.applyAsInt(question);
+    if (questionSize > maxSize) {
+      // Keeping it would mean forgetting every other answer first, and then this one too.
+      return answer;
+    }
     answers.put(question, answer);
-    size += sizeOf.applyAsInt(question);
+    size += questionSize;
     while (!answers.isEmpty() && (answers.size() > maxAnswers || size > maxSize)) {
       var eldest = answers.pollFirstEntry();
       size -= sizeOf.applyAsInt(eldest.getKey());

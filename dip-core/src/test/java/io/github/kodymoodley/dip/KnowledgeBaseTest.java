@@ -396,6 +396,33 @@ class KnowledgeBaseTest {
           .contains("urn:test#eats");
     }
 
+    /// Dublin Core and SKOS properties are often used without a declaration. With a text value
+    /// they cannot be a misread role assertion.
+    @Test
+    void anUndeclaredPropertyWithTextValuesIsNotReported() {
+      var ontology =
+          ontology(
+              """
+              AnnotationAssertion(<http://purl.org/dc/elements/1.1/title> :a "A title")
+              AnnotationAssertion(<http://www.w3.org/2004/02/skos/core#prefLabel> :a "a"@en)
+              """);
+      assertThat(KnowledgeBase.warnings(ontology)).isEmpty();
+    }
+
+    @Test
+    void anUndeclaredPropertyIsReportedForItsStatementsWithAnIndividualAsValueOnly() {
+      var ontology =
+          ontology(
+              """
+              AnnotationAssertion(:eats :a :b)
+              AnnotationAssertion(:eats :b "fish")
+              """);
+      assertThat(KnowledgeBase.warnings(ontology))
+          .singleElement(InstanceOfAssertFactories.STRING)
+          .contains("1 statement(s)")
+          .contains("urn:test#eats");
+    }
+
     @Test
     void aDeclaredAnnotationPropertyIsNotReported() {
       var ontology =

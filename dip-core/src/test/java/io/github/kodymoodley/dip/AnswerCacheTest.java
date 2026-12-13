@@ -54,6 +54,16 @@ class AnswerCacheTest {
   }
 
   @Test
+  void aQuestionLargerThanTheCacheLeavesTheOtherAnswersInIt() {
+    var cache = new AnswerCache<String, Integer>(10, 3, String::length);
+    List<String> asked = new ArrayList<>();
+    cache.answer("a", q -> ask(asked, q));
+    cache.answer("long", q -> ask(asked, q));
+    cache.answer("a", q -> ask(asked, q));
+    assertThat(asked).containsExactly("a", "long");
+  }
+
+  @Test
   void aCacheMustHoldAtLeastOneAnswer() {
     assertThatIllegalArgumentException()
         .isThrownBy(() -> new AnswerCache<String, Integer>(0, 100, String::length));

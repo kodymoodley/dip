@@ -28,7 +28,8 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-      - run: ./mvnw -B -ntp -pl dip-core -am -P mutation verify
+      # Without JaCoCo: PIT would pass its agent on to every JVM it starts.
+      - run: ./mvnw -B -ntp -pl dip-core -am -P mutation verify -Djacoco.skip=true
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
