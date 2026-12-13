@@ -168,7 +168,7 @@
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-surefire-plugin</artifactId>
-          <version>3.6.1</version>
+          <version>3.7.0</version>
           <configuration>
             <!-- AssertJ's soft assertions use ByteBuddy, which still calls sun.misc.Unsafe. Java 25
                  warns about that on every test run; this allows it without the warning. -->
