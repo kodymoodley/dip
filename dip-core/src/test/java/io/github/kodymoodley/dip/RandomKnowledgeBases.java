@@ -3,9 +3,11 @@ package io.github.kodymoodley.dip;
 import static io.github.kodymoodley.dip.Owl.DF;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
+import java.util.stream.IntStream;
 import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.model.OWLAnnotation;
 import org.semanticweb.owlapi.model.OWLAxiom;
@@ -47,7 +49,18 @@ final class RandomKnowledgeBases {
   /// subset of the defaults.
   private static final int MAX_MIXED_DEFAULTS = 5;
 
+  /// The system property that sets the first seed. Every build uses the same seeds, starting at
+  /// 0; the nightly workflow sets this to try new ones. A failure names its seed, and running the
+  /// tests with `-Ddip.firstSeed=` set to that seed repeats it.
+  static final String FIRST_SEED_PROPERTY = "dip.firstSeed";
+
   private RandomKnowledgeBases() {}
+
+  /// The seeds for `count` random knowledge bases, starting at [#FIRST_SEED_PROPERTY].
+  static IntStream seeds(int count) {
+    int first = Integer.getInteger(FIRST_SEED_PROPERTY, 0);
+    return IntStream.range(first, first + count);
+  }
 
   /// A chain of kinds `K2 ⊑ K1 ⊑ K0` with 4 to 8 defaults `Ki ⊑~ P` or `Ki ⊑~ ¬P` for a
   /// property P. A more specific kind often contradicts what a more general one usually has,
@@ -64,6 +77,68 @@ final class RandomKnowledgeBases {
       axioms.add(DF.getOWLSubClassOfAxiom(kind, value, Set.of(DEFEASIBLE)));
     }
     return create(axioms);
+  }
+
+  /// The chain of kinds `K2 ⊑ K1 ⊑ K0`. K0 typically has 2 to 4 of the properties, each or its
+  /// complement; K1 typically has 0 to 2 more, often the opposite of one of K0's. Then 1 to 3
+  /// strict exceptions for K1 or K2 deny one of K0's typical properties, outright or when the kind
+  /// has another of them: `K ⊑ ¬M` or `K ⊓ L ⊑ ¬M`. Such exceptions make some sets of K0's
+  /// defaults conflict for the more specific kind while others do not, which is where basic
+  /// relevant, minimal relevant and lexicographic closure differ, as in the cases
+  /// `lc-cardinality`, `lc-two-bases` and `relevant-basic-vs-minimal`.
+  static OWLOntology conflicts(Random random) {
+    List<OWLAxiom> axioms = new ArrayList<>();
+    for (int i = 1; i < KINDS.size(); i++) {
+      axioms.add(DF.getOWLSubClassOfAxiom(KINDS.get(i), KINDS.get(i - 1)));
+    }
+    List<OWLClass> shuffled = new ArrayList<>(PROPERTIES);
+    Collections.shuffle(shuffled, random);
+    List<OWLClassExpression> typical = new ArrayList<>();
+    for (OWLClass property : shuffled.subList(0, 2 + random.nextInt(3))) {
+      typical.add(random.nextBoolean() ? property : Concepts.not(property));
+    }
+    for (OWLClassExpression value : typical) {
+      axioms.add(DF.getOWLSubClassOfAxiom(KINDS.getFirst(), value, Set.of(DEFEASIBLE)));
+    }
+    for (int i = random.nextInt(3); i > 0; i--) {
+      OWLClassExpression value =
+          random.nextBoolean() ? Concepts.not(pick(random, typical)) : propertyOrComplement(random);
+      axioms.add(DF.getOWLSubClassOfAxiom(KINDS.get(1), value, Set.of(DEFEASIBLE)));
+    }
+    List<OWLClass> specific = KINDS.subList(1, KINDS.size());
+    for (int i = 1 + random.nextInt(3); i > 0; i--) {
+      OWLClassExpression kind = pick(random, specific);
+      OWLClassExpression exception =
+          random.nextBoolean() ? kind : Concepts.and(List.of(kind, pick(random, typical)));
+      axioms.add(DF.getOWLSubClassOfAxiom(exception, Concepts.not(pick(random, typical))));
+    }
+    return create(axioms);
+  }
+
+  /// A question `sub |~ sup` for a random knowledge base.
+  ///
+  /// @param sub the left side
+  /// @param sup the right side
+  record ConceptQuestion(OWLClassExpression sub, OWLClassExpression sup) {}
+
+  /// `count` questions for a knowledge base from [#conflicts]: whether K1 or K2, alone or with a
+  /// property or its complement, which is often exceptional, typically has a property or its
+  /// complement.
+  static List<ConceptQuestion> conflictQuestions(Random random, int count) {
+    List<OWLClass> specific = KINDS.subList(1, KINDS.size());
+    List<ConceptQuestion> questions = new ArrayList<>();
+    for (int i = 0; i < count; i++) {
+      OWLClass kind = pick(random, specific);
+      OWLClassExpression sub =
+          random.nextBoolean() ? kind : Concepts.and(List.of(kind, propertyOrComplement(random)));
+      questions.add(new ConceptQuestion(sub, propertyOrComplement(random)));
+    }
+    return List.copyOf(questions);
+  }
+
+  private static OWLClassExpression propertyOrComplement(Random random) {
+    OWLClass property = pick(random, PROPERTIES);
+    return random.nextBoolean() ? property : Concepts.not(property);
   }
 
   /// An ontology with 2 to [#MAX_MIXED_DEFAULTS] defaults and 0 to 2 strict subclass axioms.
@@ -242,6 +317,16 @@ final class RandomKnowledgeBases {
         : DF.getOWLObjectPropertyAssertionAxiom(ROLE, subject, pick(random, INDIVIDUALS));
   }
 
+  /// An axiom that always holds and mentions the role and every class these knowledge bases and
+  /// their questions use: `∃r.(A ⊓ … ⊓ S) ⊑ owl:Thing`.
+  static OWLAxiom mentioningEveryName() {
+    List<OWLClass> all = new ArrayList<>(CLASSES);
+    all.addAll(KINDS);
+    all.addAll(PROPERTIES);
+    return DF.getOWLSubClassOfAxiom(
+        DF.getOWLObjectSomeValuesFrom(ROLE, DF.getOWLObjectIntersectionOf(all)), DF.getOWLThing());
+  }
+
   /// One of the items, chosen at random.
   static <T> T pick(Random random, List<T> items) {
     return items.get(random.nextInt(items.size()));
@@ -252,11 +337,15 @@ final class RandomKnowledgeBases {
     return random.nextBoolean() ? named : Concepts.not(named);
   }
 
-  /// A random question that names one of the individuals of [#mixedWithAssertions] and
-  /// [#linked]: `r value i` or `not (r value i)`. Such a question can involve the cluster of `i`
-  /// as well as that of the individual asked about.
+  /// A random question that reaches beyond the individual asked about: `r value i` for one of
+  /// the individuals of [#mixedWithAssertions] and [#linked], or `topObjectProperty some C`, or
+  /// the complement of either. The first can involve the cluster of `i` as well as that of the
+  /// individual asked about; the second involves every cluster.
   static OWLClassExpression aboutAnIndividual(Random random) {
-    OWLClassExpression link = DF.getOWLObjectHasValue(ROLE, pick(random, INDIVIDUALS));
+    OWLClassExpression link =
+        random.nextInt(3) == 0
+            ? DF.getOWLObjectSomeValuesFrom(DF.getOWLTopObjectProperty(), classOrComplement(random))
+            : DF.getOWLObjectHasValue(ROLE, pick(random, INDIVIDUALS));
     return random.nextBoolean() ? link : Concepts.not(link);
   }
 }

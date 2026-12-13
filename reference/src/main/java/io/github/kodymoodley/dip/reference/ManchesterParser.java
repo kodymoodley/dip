@@ -26,7 +26,7 @@ public final class ManchesterParser {
   private final OWLOntology ontology;
 
   /// A parser for the short names of the classes, properties and individuals in `ontology`,
-  /// plus `Thing` and `Nothing`.
+  /// plus `Thing`, `Nothing`, `topObjectProperty` and `topDataProperty`.
   public ManchesterParser(OWLOntology ontology) {
     this.ontology = ontology;
     OWLDataFactory df = dataFactory();
@@ -34,6 +34,8 @@ public final class ManchesterParser {
         new BidirectionalShortFormProviderAdapter(Set.of(ontology), new SimpleShortFormProvider());
     shortForms.add(df.getOWLThing());
     shortForms.add(df.getOWLNothing());
+    shortForms.add(df.getOWLTopObjectProperty());
+    shortForms.add(df.getOWLTopDataProperty());
     parser.setOWLEntityChecker(new ShortFormEntityChecker(shortForms));
     parser.setDefaultOntology(ontology);
   }

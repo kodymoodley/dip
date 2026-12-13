@@ -42,7 +42,7 @@ final class EntailsCommand implements Callable<Integer> {
 
   @Override
   public Integer call() throws IOException {
-    KnowledgeBaseOptions.Input input = options.read();
+    KnowledgeBaseOptions.Input input = options.read(spec.commandLine().getErr());
     Question parsed = input.syntax().question(question);
     Set<Closure> chosen =
         switch (parsed) {

@@ -24,22 +24,6 @@ GLOBAL_EXCLUDES = """
 
   private OWLClassExpression conjunction("""
 
-LC_LOOP = """      for (List<Default> chosen : partial) {
-        for (List<Default> subset : subsetsLargestFirst(ranking.ranks().get(k))) {
-          if (subset.size() < bestSize) {
-            break;
-          }
-          List<Default> candidate = concat(chosen, subset);
-          if (fits.test(candidate)) {
-            if (subset.size() > bestSize) {
-              bestSize = subset.size();
-              best.clear();
-            }
-            best.add(candidate);
-          }
-        }
-      }"""
-
 FOLLOWS = """    return classical.entails(
         ranking.strict(),
         df.getOWLSubClassOfAxiom(df.getOWLObjectIntersectionOf(conjunction(defaults), sub), sup));"""
@@ -96,30 +80,13 @@ MUTANTS = {
         "case ConceptRank.Finite(int i) -> follows(i > ranking.top() ? List.of() : ranking.ranks().get(i), sub, sup);")],
     # --- lexicographic ---
     "lexicographic: lowest rank compared first": [(
-        "for (int k = ranking.top(); k >= 0; k--) {", "for (int k = 0; k <= ranking.top(); k++) {")],
-    "lexicographic: maximal by inclusion, not by count": [(LC_LOOP, """      for (List<Default> chosen : partial) {
-        List<List<Default>> maximal = new ArrayList<>();
-        for (List<Default> subset : subsetsLargestFirst(ranking.ranks().get(k))) {
-          if (fits.test(concat(chosen, subset))
-              && maximal.stream().noneMatch(f -> f.containsAll(subset))) {
-            maximal.add(subset);
-          }
-        }
-        maximal.forEach(f -> best.add(concat(chosen, f)));
-      }""")],
-    "lexicographic: lower ranks maximised per branch": [(LC_LOOP, """      for (List<Default> chosen : partial) {
-        int branchBest = -1;
-        for (List<Default> subset : subsetsLargestFirst(ranking.ranks().get(k))) {
-          if (subset.size() < branchBest) {
-            break;
-          }
-          List<Default> candidate = concat(chosen, subset);
-          if (fits.test(candidate)) {
-            branchBest = subset.size();
-            best.add(candidate);
-          }
-        }
-      }""")],
+        "counts[ranking.top() - k]++;", "counts[k]++;")],
+    "lexicographic: maximal by inclusion, not by count": [(
+        "int order = bases.isEmpty() ? 1 : Arrays.compare(counts, bestCounts);",
+        "int order = bases.isEmpty() ? 1 : 0;")],
+    "lexicographic: only the highest rank compared": [(
+        "int order = bases.isEmpty() ? 1 : Arrays.compare(counts, bestCounts);",
+        "int order = bases.isEmpty() ? 1 : Integer.compare(counts[0], bestCounts[0]);")],
     "lexicographic: resolves only one rank (legacy L4)": [(
         "    return lexicographicBases(fitsConcept(sub)).stream().allMatch(basis -> follows(basis, sub, sup));",
         """    int r = switch (conceptRank(sub)) { case ConceptRank.Finite(int v) -> v; case ConceptRank.Infinite() -> 0; };
@@ -141,21 +108,23 @@ MUTANTS = {
     return bases.stream().allMatch(b -> follows(b, sub, sup));""")],
     # --- relevant ---
     "basic relevant: removes all relevant defaults": [(
-        "i <= ranking.top() && !kept.isEmpty() && someNotHit(sets, removed); i++) {",
-        "i <= ranking.top() && !kept.isEmpty() && (!minimal || someNotHit(sets, removed)); i++) {")],
+        "i <= ranking.top() && !fits.test(kept); i++) {",
+        "i <= ranking.top() && (minimal ? !fits.test(kept) : true); i++) {")],
     "minimal relevant: same as basic": [(
-        "sets.add(minimal ? lowestRanked(justification) : justification);", "sets.add(justification);")],
+        "relevantDefaults.addAll(minimal ? lowestRanked(justification) : justification);",
+        "relevantDefaults.addAll(justification);")],
     "basic relevant: same as minimal": [(
-        "sets.add(minimal ? lowestRanked(justification) : justification);", "sets.add(lowestRanked(justification));")],
+        "relevantDefaults.addAll(minimal ? lowestRanked(justification) : justification);",
+        "relevantDefaults.addAll(lowestRanked(justification));")],
     "relevant: global justifications (legacy L5)": [
-        ("return follows(relevantKept(fitsConcept(sub), minimal), sub, sup);",
-         "return follows(relevantKept(d -> !globallyExcludes(ranking.strict(), d, sub), minimal), sub, sup);"),
+        ("return follows(keptByRelevantLoop(fitsConcept(sub), minimal), sub, sup);",
+         "return follows(keptByRelevantLoop(d -> !globallyExcludes(ranking.strict(), d, sub), minimal), sub, sup);"),
         ("\n  private OWLClassExpression conjunction(", GLOBAL_EXCLUDES)],
     "relevant: justifications not minimal": [(
         "boolean containsKnown = found.stream().anyMatch(candidate::containsAll);", "boolean containsKnown = false;")],
     "basic relevant: stops at the lowest justification rank": [(
-        "i <= ranking.top() && !kept.isEmpty() && someNotHit(sets, removed); i++) {",
-        "i <= ranking.top() && !kept.isEmpty() && sets.stream().allMatch(s -> s.stream().noneMatch(removed::contains)); i++) {")],
+        "i <= ranking.top() && !fits.test(kept); i++) {",
+        "i <= ranking.top() && kept.containsAll(relevantDefaults); i++) {")],
     "lexicographic: bases checked with the global form": [
         ("lexicographicBases(fitsConcept(sub))", "lexicographicBases(d -> !globallyExcludes(ranking.strict(), d, sub))"),
         ("\n  private OWLClassExpression conjunction(", GLOBAL_EXCLUDES)],
@@ -181,11 +150,11 @@ MUTANTS = {
         "      case LEXICOGRAPHIC -> lexicographicBases(fits);",
         "      case LEXICOGRAPHIC -> List.of(ranking.fromRank(firstFittingRank(fits)));")],
     "abox basic relevant: same as rational": [(
-        "      case BASIC_RELEVANT -> List.of(relevantKept(fits, false));",
+        "      case BASIC_RELEVANT -> List.of(keptByRelevantLoop(fits, false));",
         "      case BASIC_RELEVANT -> List.of(ranking.fromRank(firstFittingRank(fits)));")],
     "abox minimal relevant: same as basic": [(
-        "      case MINIMAL_RELEVANT -> List.of(relevantKept(fits, true));",
-        "      case MINIMAL_RELEVANT -> List.of(relevantKept(fits, false));")],
+        "      case MINIMAL_RELEVANT -> List.of(keptByRelevantLoop(fits, true));",
+        "      case MINIMAL_RELEVANT -> List.of(keptByRelevantLoop(fits, false));")],
     "abox: rational closure gives no default when the strongest does not fit": [(RC_CHOICE,
         "      case RATIONAL -> List.of(fits.test(ranking.fromRank(0)) ? ranking.fromRank(0) : List.of());")],
 }
@@ -199,8 +168,12 @@ def run(name, edits):
     target = os.path.join(root, "src", PKG, "ReferenceReasoner.java")
     text = open(target, encoding="utf-8").read()
     for old, new in edits:
-        assert text.count(old) == 1, f"{name}: pattern found {text.count(old)} times: {old[:60]}"
-        text = text.replace(old, new)
+        # Whitespace is ignored, so that reformatting the reference reasoner keeps the patterns
+        # matching.
+        pattern = re.compile(r"\s*".join(re.escape(c) for c in old if not c.isspace()))
+        found = len(pattern.findall(text))
+        assert found == 1, f"{name}: pattern found {found} times: {old.strip()[:60]}"
+        text = pattern.sub(lambda _: new, text)
     open(target, "w", encoding="utf-8").write(text)
     sources = [os.path.join(dp, f) for dp, _, fs in os.walk(os.path.join(root, "src")) for f in fs if f.endswith(".java")]
     out = os.path.join(root, "classes")
@@ -215,6 +188,7 @@ def run(name, edits):
     return name, summary, cases
 
 
+not_killed = []
 for name, edits in MUTANTS.items():
     if ONLY and name not in ONLY:
         continue
@@ -225,4 +199,11 @@ for name, edits in MUTANTS.items():
         status = "CRASHED"  # the mutant code itself failed; fix the mutant, it says nothing about the cases
     else:
         status = "SURVIVED"
+    if status != "killed ":
+        not_killed.append(n)
     print(f"{status} | {n} | {summary} | {cases if isinstance(cases, list) else cases}", flush=True)
+
+# A non-zero exit status, so that the nightly workflow fails when a mistake goes unnoticed.
+if not_killed:
+    print(f"{len(not_killed)} mutants not killed: {not_killed}", flush=True)
+    sys.exit(1)

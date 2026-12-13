@@ -117,35 +117,61 @@ final class EntailmentChecker implements AutoCloseable {
   /// Disposes of the reasoner. The checker must not be used afterwards.
   @Override
   public void close() {
-    reasoner.dispose();
+    dispose(reasoner);
+  }
+
+  /// Disposes of the reasoner and keeps the thread's interrupt status. A reasoner may clear the
+  /// status of an interrupted thread, as HermiT 1.4.5.519 does when it runs with an OWLAPI
+  /// configuration (see [CheckedReasonerFactory#createReasoner]). Without this, a question
+  /// that was cancelled while a reasoner was being replaced would run on to the end.
+  static void dispose(OWLReasoner reasoner) {
+    boolean interrupted = Thread.interrupted();
+    try {
+      reasoner.dispose();
+    } finally {
+      if (interrupted) {
+        Thread.currentThread().interrupt();
+      }
+    }
   }
 
   /// A reasoner for the axioms, with the answer to whether they are consistent. That first check
   /// happens here because many reasoners, HermiT among them, report loading errors only then,
   /// and [#loadAxioms] must see those errors to retry. On failure the reasoner is disposed of.
+  ///
+  /// @throws ReasoningInterruptedException if the thread or the reasoner was interrupted
   private Loaded load(Set<OWLAxiom> toLoad, boolean split) {
     requireNotInterrupted();
-    OWLReasoner loaded = factory.createReasoner(toLoad);
-    // A finally block, unlike a catch, also disposes of the reasoner after an error such as
-    // StackOverflowError.
-    boolean answered = false;
     try {
-      var result = new Loaded(loaded, split, loaded.isConsistent());
-      answered = true;
-      return result;
-    } finally {
-      if (!answered) {
-        loaded.dispose();
+      OWLReasoner loaded = factory.createReasoner(toLoad);
+      // A finally block, unlike a catch, also disposes of the reasoner after an error such as
+      // StackOverflowError.
+      boolean answered = false;
+      try {
+        // Making the reasoner can take long, and an interrupted reasoner may clear the interrupt
+        // status when it is asked anything more.
+        requireNotInterrupted();
+        var result = new Loaded(loaded, split, loaded.isConsistent());
+        answered = true;
+        return result;
+      } finally {
+        if (!answered) {
+          dispose(loaded);
+        }
       }
+    } catch (ReasonerInterruptedException interrupted) {
+      throw new ReasoningInterruptedException("The reasoner was interrupted", interrupted);
     }
   }
 
   /// Loads the axioms as they are, or in the split form if `splitFirst` is true or the reasoner
-  /// fails on them as they are.
+  /// fails on them as they are. An interrupt is never reported as a failure of the reasoner.
   private Loaded loadAxioms(boolean splitFirst) {
     if (splitFirst) {
       try {
         return load(splitClassAxioms(axioms), true);
+      } catch (ReasoningInterruptedException interrupted) {
+        throw interrupted;
       } catch (RuntimeException e) {
         throw failure("loading the axioms", e);
       }
@@ -154,8 +180,6 @@ final class EntailmentChecker implements AutoCloseable {
       return load(axioms, false);
     } catch (ReasoningInterruptedException interrupted) {
       throw interrupted;
-    } catch (ReasonerInterruptedException interrupted) {
-      throw new ReasoningInterruptedException("The reasoner was interrupted", interrupted);
     } catch (TimeOutException stopped) {
       throw failure("loading the axioms", stopped);
     } catch (RuntimeException asGiven) {
@@ -167,6 +191,8 @@ final class EntailmentChecker implements AutoCloseable {
       // ones. If the retry fails too, the first failure explains the problem best.
       try {
         return load(splitClassAxioms(axioms), true);
+      } catch (ReasoningInterruptedException interrupted) {
+        throw interrupted;
       } catch (RuntimeException e) {
         asGiven.addSuppressed(e);
         throw failure("loading the axioms", asGiven);
@@ -188,8 +214,10 @@ final class EntailmentChecker implements AutoCloseable {
   }
 
   /// Stops when the thread has been interrupted, leaving its interrupt status set, so that a
-  /// long question can be cancelled between classical checks.
-  private static void requireNotInterrupted() {
+  /// long question can be cancelled between classical checks. Called before every call to a
+  /// reasoner, so that no reasoner is asked anything on an interrupted thread, which some
+  /// reasoners answer by clearing the interrupt status.
+  static void requireNotInterrupted() {
     if (Thread.currentThread().isInterrupted()) {
       throw new ReasoningInterruptedException("The thread asking the question was interrupted");
     }

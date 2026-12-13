@@ -306,27 +306,22 @@ final class ReferenceReasoner {
     return follows(keptByRelevantLoop(fitsConcept(sub), minimal), sub, sup);
   }
 
-  /// The defaults that Algorithm 3 (`minimal` false) or Algorithm 4 (`minimal` true) keeps.
-  /// The empty set must fit, which the callers make sure of.
+  /// The defaults that Algorithm 3 (`minimal` false) or Algorithm 4 (`minimal` true) keeps,
+  /// written as in Casini et al. 2014: going up from rank 0, remove the relevant defaults of that
+  /// rank while the kept defaults do not fit. The relevant defaults are those in some
+  /// justification (Algorithm 3), or in the lowest-ranked part of one (Algorithm 4).
+  ///
+  /// The library stops instead when every conflict has lost a default. The two forms agree when
+  /// fitting is monotone; writing the reference this way means a mistake in either shows up as a
+  /// difference between them. The empty set must fit, which the callers make sure of.
   private List<Default> keptByRelevantLoop(Predicate<List<Default>> fits, boolean minimal) {
-    List<Set<Default>> sets = new ArrayList<>();
-    for (Set<Default> justification : justifications(fits)) {
-      sets.add(minimal ? lowestRanked(justification) : justification);
-    }
     Set<Default> relevantDefaults = new HashSet<>();
-    for (Set<Default> set : sets) {
-      relevantDefaults.addAll(set);
+    for (Set<Default> justification : justifications(fits)) {
+      relevantDefaults.addAll(minimal ? lowestRanked(justification) : justification);
     }
-
     List<Default> kept = new ArrayList<>(ranking.fromRank(0));
-    Set<Default> removed = new HashSet<>();
-    for (int i = 0;
-        i <= ranking.top() && !kept.isEmpty() && someConflictHasNoRemovedDefault(sets, removed);
-        i++) {
-      List<Default> toRemove =
-          ranking.ranks().get(i).stream().filter(relevantDefaults::contains).toList();
-      kept.removeAll(toRemove);
-      removed.addAll(toRemove);
+    for (int i = 0; i <= ranking.top() && !fits.test(kept); i++) {
+      kept.removeAll(ranking.ranks().get(i).stream().filter(relevantDefaults::contains).toList());
     }
     return kept;
   }
@@ -358,11 +353,6 @@ final class ReferenceReasoner {
       }
     }
     return Set.of();
-  }
-
-  private static boolean someConflictHasNoRemovedDefault(
-      List<Set<Default>> sets, Set<Default> removed) {
-    return sets.stream().anyMatch(s -> s.stream().noneMatch(removed::contains));
   }
 
   /// `strict |= conj(defaults) and sub SubClassOf sup`.

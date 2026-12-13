@@ -46,16 +46,20 @@ import org.semanticweb.owlapi.model.OWLSubClassOfAxiom;
 ///
 /// A saved ranking is a small OWL ontology, separate from the user's ontology, which is never
 /// changed. It holds each default as a `SubClassOf` axiom marked defeasible, with its rank as
-/// the annotation [#RANK_PROPERTY], and a fingerprint of the strict axioms and defaults of the
-/// knowledge base it was computed for. When it is read back, the fingerprint must match, so a
-/// ranking is never used for a knowledge base that has changed since.
+/// the annotation `http://cair.org.za/rank`, a fingerprint of the strict axioms and defaults of
+/// the knowledge base it was computed for, and a hash of the ranks. When it is read back, the
+/// fingerprint must match, so a ranking is never used for a knowledge base that has changed
+/// since, and so must the hash, so a rank changed by hand is noticed.
 ///
 /// Stateless and safe to use from any thread.
 public final class SavedRanking {
 
   /// The annotation property that gives the rank of a default: a non-negative integer, or the
   /// text `infinite`.
-  public static final IRI RANK_PROPERTY = IRI.create(KnowledgeBase.DIP_NAMESPACE + "rank");
+  private static final IRI RANK_PROPERTY = IRI.create(KnowledgeBase.DIP_NAMESPACE + "rank");
+
+  /// The ontology annotation property that holds the hash of the ranks, [Fingerprint#ofRanks].
+  private static final IRI RANKS_PROPERTY = IRI.create(KnowledgeBase.DIP_NAMESPACE + "ranks");
 
   /// The ontology annotation property that holds the fingerprint of the knowledge base.
   private static final IRI FINGERPRINT_PROPERTY =
@@ -88,13 +92,12 @@ public final class SavedRanking {
   /// @param ranking its ranking, for example from [DefeasibleReasoner#ranking]
   /// @return the ontology, which can be saved in any OWL format
   /// @throws NullPointerException if an argument is null
-  /// @throws IllegalArgumentException if the ranking does not have the defaults and strict
-  ///     axioms of the knowledge base
+  /// @throws IllegalArgumentException if the ranking was computed for a different knowledge base
   public static OWLOntology toOntology(KnowledgeBase knowledgeBase, Ranking ranking) {
     Objects.requireNonNull(knowledgeBase, "knowledgeBase");
     Objects.requireNonNull(ranking, "ranking");
-    if (!ranking.matches(knowledgeBase)) {
-      throw new IllegalArgumentException("The ranking is not a ranking of this knowledge base");
+    if (!ranking.isFor(knowledgeBase)) {
+      throw new IllegalArgumentException("The ranking was computed for a different knowledge base");
     }
     List<OWLAxiom> axioms = new ArrayList<>();
     for (int i = 0; i <= ranking.highestRank(); i++) {
@@ -114,29 +117,29 @@ public final class SavedRanking {
         new AddOntologyAnnotation(
             ontology,
             annotation(FINGERPRINT_PROPERTY, DF.getOWLLiteral(Fingerprint.of(knowledgeBase)))));
+    manager.applyChange(
+        new AddOntologyAnnotation(
+            ontology, annotation(RANKS_PROPERTY, DF.getOWLLiteral(Fingerprint.ofRanks(ranking)))));
     return ontology;
   }
 
   /// Reads a saved ranking of the knowledge base from an ontology made by [#toOntology].
   ///
-  /// The fingerprint covers the knowledge base, not the ranks. A rank changed by hand in the
-  /// saved ranking is not noticed unless it leaves a rank with no defaults.
-  ///
   /// @param knowledgeBase the knowledge base it must belong to
   /// @param saved the saved ranking
-  /// @return the ranking, the same as ranking the knowledge base gives unless the saved ranking
-  ///     was changed by hand
+  /// @return the ranking, the same as the one that was saved
   /// @throws NullPointerException if an argument is null
   /// @throws RankingMismatchException if the ranking was saved for a different knowledge base,
   ///     for example because the ontology has changed since, or by a version of DIP that writes
   ///     another version of the format
-  /// @throws IllegalArgumentException if the ontology is not a saved ranking in this format
+  /// @throws MalformedRankingException if the ontology is not a saved ranking in this format, or
+  ///     its ranks were changed by hand
   public static Ranking fromOntology(KnowledgeBase knowledgeBase, OWLOntology saved)
-      throws RankingMismatchException {
+      throws RankingMismatchException, MalformedRankingException {
     Objects.requireNonNull(knowledgeBase, "knowledgeBase");
     Objects.requireNonNull(saved, "saved");
     if (saved.importsDeclarations().findAny().isPresent()) {
-      throw new IllegalArgumentException("A saved ranking imports no other ontology");
+      throw new MalformedRankingException("A saved ranking imports no other ontology");
     }
     String version = requireOntologyAnnotation(saved, FORMAT_PROPERTY);
     if (!version.equals(FORMAT_VERSION)) {
@@ -152,7 +155,13 @@ public final class SavedRanking {
           "The ranking was saved for a different knowledge base: the strict axioms or the"
               + " defaults have changed since");
     }
-    return rankingOf(rankedDefaults(saved), knowledgeBase);
+    Ranking ranking = rankingOf(rankedDefaults(saved), knowledgeBase);
+    if (!requireOntologyAnnotation(saved, RANKS_PROPERTY).equals(Fingerprint.ofRanks(ranking))) {
+      throw new MalformedRankingException(
+          "The ranks in the saved ranking have been changed by hand; rank the knowledge base"
+              + " again instead");
+    }
+    return ranking;
   }
 
   /// Saves the ranking of the knowledge base to a file in OWL functional syntax, replacing the
@@ -162,8 +171,7 @@ public final class SavedRanking {
   /// @param ranking its ranking
   /// @param file the file to write
   /// @throws NullPointerException if an argument is null
-  /// @throws IllegalArgumentException if the ranking does not have the defaults and strict
-  ///     axioms of the knowledge base
+  /// @throws IllegalArgumentException if the ranking was computed for a different knowledge base
   /// @throws IOException if the file cannot be written
   public static void save(KnowledgeBase knowledgeBase, Ranking ranking, Path file)
       throws IOException {
@@ -219,9 +227,10 @@ public final class SavedRanking {
   /// @throws NullPointerException if an argument is null
   /// @throws IOException if the file cannot be read or is not an ontology in OWL functional
   ///     syntax
+  /// @throws MalformedRankingException if the file is an ontology but not a saved ranking in this
+  ///     format, or its ranks were changed by hand
   /// @throws RankingMismatchException if the ranking was saved for a different knowledge base or
   ///     in another version of the format
-  /// @throws IllegalArgumentException if the ontology is not a saved ranking in this format
   public static Ranking load(KnowledgeBase knowledgeBase, Path file)
       throws IOException, RankingMismatchException {
     Objects.requireNonNull(knowledgeBase, "knowledgeBase");
@@ -229,20 +238,24 @@ public final class SavedRanking {
     if (!Files.isRegularFile(file) || !Files.isReadable(file)) {
       throw new IOException("Cannot read the ranking file " + file + ": " + whyUnreadable(file));
     }
-    // A saved ranking imports nothing. Missing imports are ignored here, so that a file that
-    // declares one is rejected by fromOntology with a clear message.
+    // A saved ranking imports nothing. Every import is looked for in a file next to this one
+    // with a random name, which does not exist, so that nothing is fetched from the network. The
+    // missing import is ignored, so that fromOntology rejects the file with a clear message.
     var configuration =
         new OWLOntologyLoaderConfiguration()
             .setMissingImportHandlingStrategy(MissingImportHandlingStrategy.SILENT);
+    IRI nowhere =
+        IRI.create(file.toAbsolutePath().resolveSibling(UUID.randomUUID() + ".none").toUri());
+    OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+    manager.getIRIMappers().set(_ -> nowhere);
     OWLOntology saved;
     try {
       // Naming the format stops OWLAPI from trying its other parsers, some of which accept
       // broken text, such as the OBO parser.
       saved =
-          OWLManager.createOWLOntologyManager()
-              .loadOntologyFromOntologyDocument(
-                  new FileDocumentSource(file.toFile(), new FunctionalSyntaxDocumentFormat()),
-                  configuration);
+          manager.loadOntologyFromOntologyDocument(
+              new FileDocumentSource(file.toFile(), new FunctionalSyntaxDocumentFormat()),
+              configuration);
     } catch (OWLOntologyCreationException e) {
       throw new IOException(
           "Cannot read the ranking in "
@@ -279,26 +292,27 @@ public final class SavedRanking {
   }
 
   /// Each default of the saved ranking with its rank.
-  private static Map<Default, Rank> rankedDefaults(OWLOntology saved) {
+  private static Map<Default, Rank> rankedDefaults(OWLOntology saved)
+      throws MalformedRankingException {
     Map<Default, Rank> ranks = new LinkedHashMap<>();
     for (OWLAxiom axiom : saved.getLogicalAxioms()) {
       if (!(axiom instanceof OWLSubClassOfAxiom subClassOf)) {
-        throw new IllegalArgumentException(
+        throw new MalformedRankingException(
             "A saved ranking holds only SubClassOf axioms: " + axiom);
       }
       var d = new Default(subClassOf.getSubClass(), subClassOf.getSuperClass());
       if (ranks.put(d, rankOf(axiom)) != null) {
-        throw new IllegalArgumentException("A saved default appears more than once: " + axiom);
+        throw new MalformedRankingException("A saved default appears more than once: " + axiom);
       }
     }
     return ranks;
   }
 
   /// The rank annotation of a saved default.
-  private static Rank rankOf(OWLAxiom axiom) {
+  private static Rank rankOf(OWLAxiom axiom) throws MalformedRankingException {
     List<String> values = literals(axiom.annotations(DF.getOWLAnnotationProperty(RANK_PROPERTY)));
     if (values.size() != 1) {
-      throw new IllegalArgumentException("A saved default must have exactly one rank: " + axiom);
+      throw new MalformedRankingException("A saved default must have exactly one rank: " + axiom);
     }
     String value = values.getFirst().strip();
     if (value.equals(INFINITE)) {
@@ -308,20 +322,21 @@ public final class SavedRanking {
     try {
       rank = Integer.parseInt(value);
     } catch (NumberFormatException e) {
-      throw new IllegalArgumentException(
+      throw new MalformedRankingException(
           "A rank must be a non-negative integer or \"infinite\": " + axiom, e);
     }
     if (rank < 0) {
-      throw new IllegalArgumentException("A rank cannot be negative: " + axiom);
+      throw new MalformedRankingException("A rank cannot be negative: " + axiom);
     }
     return new Rank.Finite(rank);
   }
 
   /// The ranking with the saved ranks. The defaults of each rank are in the order of the
   /// knowledge base, as ranking gives them, so the result equals the ranking that was saved.
-  private static Ranking rankingOf(Map<Default, Rank> saved, KnowledgeBase kb) {
+  private static Ranking rankingOf(Map<Default, Rank> saved, KnowledgeBase kb)
+      throws MalformedRankingException {
     if (!saved.keySet().equals(new HashSet<>(kb.defaults()))) {
-      throw new IllegalArgumentException(
+      throw new MalformedRankingException(
           "The saved ranking does not have the defaults of the knowledge base, although its"
               + " fingerprint matches, so the file has been changed by hand");
     }
@@ -335,7 +350,7 @@ public final class SavedRanking {
           // Checked before the ranks are made, so that a large number in a changed file gives
           // an error instead of running out of memory.
           if (value >= kb.defaults().size()) {
-            throw new IllegalArgumentException(
+            throw new MalformedRankingException(
                 "A rank must be lower than the number of defaults, "
                     + kb.defaults().size()
                     + ": rank "
@@ -355,8 +370,13 @@ public final class SavedRanking {
         case null -> throw new IllegalStateException("Checked above that every default is saved");
       }
     }
-    // The Ranking constructor rejects an empty rank, which a file changed by hand could have.
-    return new Ranking(strictAxioms, ranks, infiniteRank);
+    try {
+      return new Ranking(Fingerprint.of(kb), strictAxioms, ranks, infiniteRank);
+    } catch (IllegalArgumentException emptyRank) {
+      // The Ranking constructor rejects an empty rank, which a file changed by hand could have.
+      throw new MalformedRankingException(
+          "The saved ranking is not a ranking: " + emptyRank.getMessage(), emptyRank);
+    }
   }
 
   private static OWLAxiom rankedAxiom(Default d, OWLLiteral rank) {
@@ -373,10 +393,11 @@ public final class SavedRanking {
     return DF.getOWLAnnotation(annotationProperty, value);
   }
 
-  private static String requireOntologyAnnotation(OWLOntology saved, IRI property) {
+  private static String requireOntologyAnnotation(OWLOntology saved, IRI property)
+      throws MalformedRankingException {
     List<String> values = literals(saved.annotations(DF.getOWLAnnotationProperty(property)));
     if (values.size() != 1) {
-      throw new IllegalArgumentException(
+      throw new MalformedRankingException(
           "Not a saved ranking: the ontology must have exactly one annotation " + property);
     }
     return values.getFirst();
@@ -394,7 +415,7 @@ public final class SavedRanking {
     try {
       Files.move(
           source, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-    } catch (AtomicMoveNotSupportedException e) {
+    } catch (AtomicMoveNotSupportedException _) {
       try {
         Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
       } catch (FileSystemException moveFailure) {

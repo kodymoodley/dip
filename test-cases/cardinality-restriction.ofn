@@ -1,0 +1,10 @@
+Prefix(:=<http://example.org/dip/cardinality-restriction#>)
+Prefix(owl:=<http://www.w3.org/2002/07/owl#>)
+Prefix(xsd:=<http://www.w3.org/2001/XMLSchema#>)
+Prefix(dip:=<http://cair.org.za/>)
+
+Ontology(<http://example.org/dip/cardinality-restriction>
+Declaration(Class(:Parent)) Declaration(Class(:OnlyChildParent)) Declaration(Class(:Person)) Declaration(ObjectProperty(:hasChild))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :Parent ObjectMinCardinality(2 :hasChild :Person))
+SubClassOf(:OnlyChildParent ObjectIntersectionOf(:Parent ObjectExactCardinality(1 :hasChild :Person)))
+)

@@ -40,8 +40,9 @@ try (DefeasibleReasoner reasoner = DefeasibleReasoner.of(KnowledgeBase.from(onto
 An answer about an individual comes from the extensions of the assertions: each one adds, for
 every individual in turn, the defaults that the closure gives it. When individuals are linked by
 roles, the order matters, and there can be several extensions. `entailsInstanceInEveryExtension`
-is the usual answer; `entailsInstanceInSomeExtension` and `extensions` help to explain it. See
-[the specification](algorithms.md), Section 7.
+is the usual answer; `entailsInstanceInSomeExtension` helps to explain it. See
+[the specification](algorithms.md), Section 7. The strict answers, without defaults, are
+`entailsStrictSubsumption` and `entailsStrictInstance`.
 
 `entails(closure, axiom)` asks any of these questions as one OWLAPI axiom:
 
@@ -57,13 +58,26 @@ It takes `SubClassOf`, `EquivalentClasses` and `DisjointClasses` axioms, which a
 every default the axiom would give as a defeasible axiom follows, and `ClassAssertion` and
 `ObjectPropertyAssertion` axioms, which ask about the individual in every extension.
 
-`DefeasibleReasoner.of(knowledgeBase, reasonerFactory)` uses another OWL reasoner instead of
-HermiT.
+`DefeasibleReasoner.builder(knowledgeBase).classicalReasoner(reasonerFactory).build()` uses
+another OWL reasoner instead of HermiT.
+
+`KnowledgeBase.warnings(ontology)` lists problems that do not stop DIP from reading an ontology
+but may mean it is not what its author meant: an axiom marked defeasible with a value that is
+neither true nor false, which is read as strict; a name that the parser made up for something
+it could not read; statements with an individual as their value that were read as
+annotations because their property is not declared, which is how RDF reads a role assertion
+with an undeclared role; and strict axioms or defaults
+beyond SHIQ, such as nominals, where the results DIP relies on are not proved. The command-line
+tool prints them as `warning:` lines.
+
+A question can take long. To stop it, interrupt the thread that asks it; the question then
+throws `ReasoningInterruptedException` after the classical check that is running.
 
 ## Saving a ranking
 
-Ranking the knowledge base takes many classical checks. Save the ranking once and use it again until the
-strict axioms or the defaults change:
+Ranking the knowledge base takes many classical checks. Save the ranking once and use it again
+until the strict axioms or the defaults change. `save` and `load` throw `IOException` when the
+file cannot be written or read:
 
 ```java
 KnowledgeBase kb = KnowledgeBase.from(ontology);
@@ -73,10 +87,13 @@ try (DefeasibleReasoner reasoner = DefeasibleReasoner.of(kb)) {
 }
 
 // Later, for example in another run:
-try (DefeasibleReasoner reasoner = DefeasibleReasoner.of(kb, SavedRanking.load(kb, file))) {
+try (DefeasibleReasoner reasoner =
+    DefeasibleReasoner.builder(kb).ranking(SavedRanking.load(kb, file)).build()) {
   // ...
 } catch (RankingMismatchException e) {
   // The ontology has changed since the ranking was saved: rank it again.
+} catch (MalformedRankingException e) {
+  // The file is not a saved ranking, or its ranks were changed by hand: leave it alone.
 }
 ```
 
@@ -89,18 +106,18 @@ fingerprint of the knowledge base, and `load` refuses a ranking saved for a diff
 Download `dip.jar` from the [releases page](https://github.com/kodymoodley/dip/releases), or
 build it with `./mvnw package`, which makes `dip-cli/target/dip.jar`. It is a single jar that
 holds everything the tool needs, together with the licences of the libraries in it. It needs
-Java 25 or later. Then:
+Java 25 or later. The examples use two ontologies from the repository's `test-cases` folder:
 
 ```sh
-java -jar dip.jar rank birds.owl
-java -jar dip.jar entails birds.owl "Penguin SubClassOf not Flies"
-java -jar dip.jar entails birds.owl "DisjointClasses: Penguin, Ostrich, Kiwi"
-java -jar dip.jar entails birds.owl "tweety Type not Flies"
-java -jar dip.jar instance birds.owl tweety "not Flies"
+java -jar dip.jar rank test-cases/drowning-penguins.ofn
+java -jar dip.jar entails test-cases/drowning-penguins.ofn "Penguin SubClassOf not Flies"
+java -jar dip.jar entails test-cases/drowning-penguins.ofn "DisjointClasses: Penguin, Robin, Flies"
+java -jar dip.jar entails test-cases/abox-nixon.ofn "nixon Type Pacifist"
+java -jar dip.jar instance test-cases/abox-nixon.ofn nixon Pacifist
 ```
 
 ```
-$ java -jar dip.jar entails birds.owl "Penguin SubClassOf HasWings"
+$ java -jar dip.jar entails test-cases/drowning-penguins.ofn "Penguin SubClassOf HasWings"
 Penguin SubClassOf HasWings
   strict            no
   preferential      no
@@ -125,14 +142,27 @@ Penguin SubClassOf HasWings
   such as `<http://example.org/a#Bird>`. The tool refuses the short name and lists the ways to
   write each entity, and its output uses them too.
 - An ontology file can be in any format OWLAPI reads. When its name ends in `.ofn`, `.owx`,
-  `.ttl`, `.omn` or `.obo`, only the parser for that format is used, so a mistake is reported
-  with its line and column. Otherwise every parser is tried, and a file that only the OBO parser
-  accepts is refused, because that parser also accepts files that are cut off. A file with no
-  axioms is refused too, and so is an ontology whose imports cannot be loaded.
+  `.rdf`, `.ttl`, `.omn` or `.obo`, only the parser for that format is used, so a mistake is
+  reported with its line and column. Otherwise every parser is tried, and a file that only the
+  OBO parser accepts is refused, because that parser also accepts files that are cut off. A file
+  with no axioms is refused too, and so is an ontology whose imports cannot be loaded.
+- Imports are loaded too. An import of a web address is fetched from the network, waiting at
+  most 10 seconds for the server. With `--offline`, the tool never uses the network, and an
+  ontology that imports a web address is refused; save the imported ontology as a file and
+  import that instead.
+- Problems that do not stop the tool from reading an ontology, but may mean it is not what its
+  author meant, are printed as `warning:` lines (see `KnowledgeBase.warnings` above).
 - Questions about individuals take longer as more individuals are linked to each other by
   role assertions: the work grows quickly with the number of individuals in a linked group.
-  Individuals that are not linked are handled one group at a time and cost little. When the
-  ontology uses nominals (`{a}` or `r value a`), all individuals form one group.
+  Individuals that are not linked are handled one group at a time and cost little. All
+  individuals form one group when the strict axioms or the defaults use nominals (`{a}` or
+  `r value a`), the top object or data property, a key (`HasKey`) or a SWRL rule, because these
+  can link individuals without role assertions. A question that uses the top object or data
+  property involves every group.
+- An individual that only the question names, such as c in `kody : not (friendOf value c)`, is
+  treated as unknown: DIP assumes nothing typical about it. Only the individual the question is
+  about gets its defaults when no assertion names it (see
+  [the specification](algorithms.md), Section 7).
 - `dip COMMAND --help` describes each command.
 - Every closure is answered unless you choose some with `--closure` (`-c`), for example
   `-c rational -c lexicographic`. The `strict` line says whether the answer follows without
@@ -144,9 +174,22 @@ Penguin SubClassOf HasWings
 - `--ranking FILE` saves the ranking and uses it on later runs, so the ontology is not ranked
   every time. When the ontology changes, the tool notices, ranks it again and replaces the file.
   A file that is not a saved ranking is never overwritten.
-- The exit status is 0 when the question was answered (yes or no), 1 when it could not be
-  answered, for example because the ontology is inconsistent, and 2 when the command line is
-  wrong.
+- `--timeout TIME`, for example `--timeout 5m`, stops a command that runs longer. The tool
+  finishes the classical check that is running first, which can take a while on a hard
+  ontology.
+- A failure that is not about your ontology or question is a bug in DIP. The tool then says so
+  in one line; `--debug` prints the details to put in a bug report. A file nested too deeply for
+  Java's stack, or too large for its memory, is reported with the Java option that gives more:
+  `java -Xss64m -jar dip.jar ...` or `java -Xmx8g -jar dip.jar ...`.
+- The output ends each line with a line feed (`\n`) on every operating system, so the same run
+  gives the same bytes everywhere.
+- The exit status is:
+  - 0 when the question was answered, yes or no;
+  - 1 when it could not be answered, for example because a file cannot be read, the ontology is
+    inconsistent, or the output cannot be written;
+  - 2 when the command line is wrong;
+  - 3 when the time limit of `--timeout` was reached;
+  - 70 when DIP failed unexpectedly, which is a bug.
 
 ## Choosing a classical reasoner
 
@@ -160,3 +203,7 @@ is not enough. DIP asks each reasoner a few basic questions before using it and 
 answers wrongly, but passing them does not prove completeness. A reasoner that also handles
 nominals (`ObjectOneOf`), as HermiT does, answers questions about individuals much faster. See
 [the specification](algorithms.md), Sections 8 and 9.
+
+Some reasoners refuse questions that use a class or property the ontology does not mention.
+JFact, for example, fails with "Unable to register … as a role". DIP's tests run the library
+with JFact too, and HermiT has no such limit.

@@ -14,7 +14,7 @@ import org.semanticweb.owlapi.model.OWLAxiom;
 
 class ClustersTest {
 
-  private static final Ranking NO_DEFAULTS = new Ranking(Set.of(), List.of(), List.of());
+  private static final Ranking NO_DEFAULTS = new Ranking("test", Set.of(), List.of(), List.of());
 
   private static final OWLAxiom A_IS_C = DF.getOWLClassAssertionAxiom(cls("C"), individual("a"));
   private static final OWLAxiom B_IS_C = DF.getOWLClassAssertionAxiom(cls("C"), individual("b"));
@@ -55,6 +55,7 @@ class ClustersTest {
   void withOnlyAssertionsLinkingIndividualsClustersCanBeUsed() {
     var ranking =
         new Ranking(
+            "test",
             Set.of(sub(cls("A"), cls("B"))),
             List.of(List.of(new Default(cls("A"), cls("C")))),
             List.of());
@@ -65,7 +66,10 @@ class ClustersTest {
   void aNominalInAStrictAxiomCanLinkIndividuals() {
     var ranking =
         new Ranking(
-            Set.of(sub(DF.getOWLObjectOneOf(individual("a")), cls("C"))), List.of(), List.of());
+            "test",
+            Set.of(sub(DF.getOWLObjectOneOf(individual("a")), cls("C"))),
+            List.of(),
+            List.of());
     assertThat(Clusters.independent(ranking, Set.of(B_IS_C))).isFalse();
   }
 
@@ -73,7 +77,7 @@ class ClustersTest {
   void aNominalInADefaultCanLinkIndividuals() {
     var withNominal =
         new Default(cls("C"), DF.getOWLObjectHasValue(property("r"), individual("home")));
-    var ranking = new Ranking(Set.of(), List.of(List.of(withNominal)), List.of());
+    var ranking = new Ranking("test", Set.of(), List.of(List.of(withNominal)), List.of());
     assertThat(Clusters.independent(ranking, Set.of(A_IS_C, B_IS_C))).isFalse();
   }
 
@@ -89,7 +93,10 @@ class ClustersTest {
   void aKeyCanLinkIndividuals() {
     var ranking =
         new Ranking(
-            Set.of(DF.getOWLHasKeyAxiom(cls("C"), Set.of(property("r")))), List.of(), List.of());
+            "test",
+            Set.of(DF.getOWLHasKeyAxiom(cls("C"), Set.of(property("r")))),
+            List.of(),
+            List.of());
     assertThat(Clusters.independent(ranking, Set.of(A_IS_C, B_IS_C))).isFalse();
   }
 }

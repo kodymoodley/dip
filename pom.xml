@@ -54,6 +54,8 @@
     <nullaway.version>0.14.4</nullaway.version>
     <!-- A fixed time in every jar, so that building the same code twice gives the same jars. -->
     <project.build.outputTimestamp>2026-12-09T06:52:46Z</project.build.outputTimestamp>
+    <!-- Empty unless JaCoCo sets it; see the surefire configuration. -->
+    <argLine></argLine>
   </properties>
 
   <dependencyManagement>
@@ -84,6 +86,14 @@
         <groupId>net.sourceforge.owlapi</groupId>
         <artifactId>org.semanticweb.hermit</artifactId>
         <version>1.4.5.519</version>
+      </dependency>
+      <dependency>
+        <!-- OWLAPI asks for Guava 33.0.0, which has a known vulnerability (GHSA-xxph-c9ww-hj94).
+             DIP does not use the affected code, but dip.jar bundles Guava, so it gets a fixed
+             version. -->
+        <groupId>com.google.guava</groupId>
+        <artifactId>guava</artifactId>
+        <version>33.8.0-jre</version>
       </dependency>
       <dependency>
         <groupId>org.jspecify</groupId>
@@ -162,7 +172,9 @@
           <configuration>
             <!-- AssertJ's soft assertions use ByteBuddy, which still calls sun.misc.Unsafe. Java 25
                  warns about that on every test run; this allows it without the warning. -->
-            <argLine>--sun-misc-unsafe-memory-access=allow</argLine>
+            <!-- @{argLine} adds the JaCoCo agent where a module sets it up (dip-core); it is empty
+                 elsewhere. -->
+            <argLine>@{argLine} --sun-misc-unsafe-memory-access=allow</argLine>
             <systemPropertyVariables>
               <!-- OWLAPI logs through SLF4J, and the tests need no log output. This stops SLF4J
                    from warning that no logging backend is on the class path. -->
@@ -177,8 +189,30 @@
         </plugin>
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-jar-plugin</artifactId>
+          <version>3.5.1</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-enforcer-plugin</artifactId>
           <version>3.7.0</version>
+        </plugin>
+        <plugin>
+          <groupId>org.jacoco</groupId>
+          <artifactId>jacoco-maven-plugin</artifactId>
+          <version>0.8.16</version>
+        </plugin>
+        <plugin>
+          <!-- Lists every library that a module uses, with versions and licences, as a CycloneDX
+               software bill of materials in target/bom.json. The release profile publishes one
+               with dip-core, and the release workflow attaches the one of dip-cli to dip.jar. -->
+          <groupId>org.cyclonedx</groupId>
+          <artifactId>cyclonedx-maven-plugin</artifactId>
+          <version>2.9.3</version>
+          <configuration>
+            <outputFormat>json</outputFormat>
+            <includeTestScope>false</includeTestScope>
+          </configuration>
         </plugin>
       </plugins>
     </pluginManagement>
@@ -238,9 +272,10 @@
     <profile>
       <!-- Publishes a release to Maven Central: ./mvnw -P release deploy, which the release
            workflow runs when a version tag is pushed (see docs/releasing.md). It adds the source
-           jars and the signatures that Maven Central asks for. Only dip-parent and dip-core are
-           published; the other modules set skipPublishing. The signing key and its passphrase
-           come from the variables MAVEN_GPG_KEY and MAVEN_GPG_PASSPHRASE. -->
+           jars, a bill of materials and the signatures that Maven Central asks for. Only
+           dip-parent and dip-core are published; the other modules set skipPublishing. The
+           signing key and its passphrase come from the variables MAVEN_GPG_KEY and
+           MAVEN_GPG_PASSPHRASE. -->
       <id>release</id>
       <build>
         <plugins>
@@ -253,6 +288,19 @@
                 <id>attach-sources</id>
                 <goals>
                   <goal>jar-no-fork</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.cyclonedx</groupId>
+            <artifactId>cyclonedx-maven-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>bom</id>
+                <phase>package</phase>
+                <goals>
+                  <goal>makeBom</goal>
                 </goals>
               </execution>
             </executions>

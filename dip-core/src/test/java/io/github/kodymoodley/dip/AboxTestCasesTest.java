@@ -92,7 +92,9 @@ class AboxTestCasesTest {
     var kb = KnowledgeBase.from(testCase.ontology());
     Map<OWLClassExpression, List<JsonNode>> queriesBySub = satisfiableDefeasibleQueries(testCase);
     var softly = new SoftAssertions();
-    queriesBySub.forEach((sub, entailments) -> {
+    for (Map.Entry<OWLClassExpression, List<JsonNode>> bySub : queriesBySub.entrySet()) {
+      OWLClassExpression sub = bySub.getKey();
+      List<JsonNode> entailments = bySub.getValue();
       var single =
           KnowledgeBase.of(
               kb.strictAxioms(), kb.defaults(), Set.of(Owl.DF.getOWLClassAssertionAxiom(sub, X)));
@@ -108,7 +110,7 @@ class AboxTestCasesTest {
           }
         }
       }
-    });
+    }
     softly.assertAll();
   }
 

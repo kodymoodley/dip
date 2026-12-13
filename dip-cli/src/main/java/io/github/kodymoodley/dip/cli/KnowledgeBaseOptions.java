@@ -2,6 +2,7 @@ package io.github.kodymoodley.dip.cli;
 
 import io.github.kodymoodley.dip.DefeasibleReasoner;
 import io.github.kodymoodley.dip.KnowledgeBase;
+import io.github.kodymoodley.dip.MalformedRankingException;
 import io.github.kodymoodley.dip.Ranking;
 import io.github.kodymoodley.dip.RankingMismatchException;
 import io.github.kodymoodley.dip.SavedRanking;
@@ -10,8 +11,11 @@ import java.io.InputStream;
 import java.io.PrintWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -20,6 +24,7 @@ import org.semanticweb.owlapi.formats.FunctionalSyntaxDocumentFormat;
 import org.semanticweb.owlapi.formats.ManchesterSyntaxDocumentFormat;
 import org.semanticweb.owlapi.formats.OBODocumentFormat;
 import org.semanticweb.owlapi.formats.OWLXMLDocumentFormat;
+import org.semanticweb.owlapi.formats.RDFXMLDocumentFormat;
 import org.semanticweb.owlapi.formats.TurtleDocumentFormat;
 import org.semanticweb.owlapi.io.OWLParserException;
 import org.semanticweb.owlapi.io.StreamDocumentSource;
@@ -28,7 +33,9 @@ import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLDocumentFormat;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyCreationException;
+import org.semanticweb.owlapi.model.OWLOntologyIRIMapper;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
+import org.semanticweb.owlapi.model.OWLRuntimeException;
 import org.semanticweb.owlapi.model.UnloadableImportException;
 import org.semanticweb.owlapi.model.parameters.Imports;
 import picocli.CommandLine.Option;
@@ -56,6 +63,16 @@ final class KnowledgeBaseOptions {
       })
   private @Nullable Path rankingFile;
 
+  @Option(
+      names = "--offline",
+      description =
+          "Never fetch an import from the network. Without it, an ontology that imports a web"
+              + " address is fetched from there, with a time limit of 10 seconds.")
+  private boolean offline;
+
+  /// How long to wait for a web server when fetching an import.
+  private static final int CONNECTION_TIMEOUT_MILLIS = 10_000;
+
   /// "line 2, column 12" and similar, as OWLAPI's parsers write where they failed.
   private static final Pattern PLACE =
       Pattern.compile("line\\W{0,2}(\\d+)\\W{1,3}column\\W{0,2}(\\d+)", Pattern.CASE_INSENSITIVE);
@@ -63,9 +80,10 @@ final class KnowledgeBaseOptions {
   /// The knowledge base of the ontology file, and the syntax for the names of the ontology.
   record Input(KnowledgeBase knowledgeBase, ManchesterSyntax syntax) {}
 
-  /// Reads the ontology file.
+  /// Reads the ontology file, and writes to `err` a line `warning: ...` for each problem that
+  /// [KnowledgeBase#warnings] finds in it.
   ///
-  /// When the file name ends in `.ofn`, `.owx`, `.ttl`, `.omn` or `.obo`, only the parser for
+  /// When the file name ends in `.ofn`, `.owx`, `.rdf`, `.ttl`, `.omn` or `.obo`, only the parser for
   /// that format is used, so that a mistake in the file is reported with its line and column.
   /// Otherwise OWLAPI tries each of its parsers in turn. Its OBO parser accepts text that is not
   /// an ontology at all, such as a file cut off halfway, so a file that only the OBO parser
@@ -75,13 +93,40 @@ final class KnowledgeBaseOptions {
   ///     ontology, or if it has no axioms
   /// @throws CommandFailedException if an axiom of a type that cannot be defeasible is marked
   ///     defeasible
-  Input read() throws IOException {
+  Input read(PrintWriter err) throws IOException {
     if (!Files.isRegularFile(ontologyFile) || !Files.isReadable(ontologyFile)) {
       throw new IOException(
           "Cannot read the ontology file " + ontologyFile + ": " + whyUnreadable(ontologyFile));
     }
     OWLDocumentFormat namedFormat = formatNamedBy(ontologyFile);
     OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+    // OWLAPI waits 20 seconds and tries 5 times by default, which can make a run hang for
+    // minutes on an address that does not answer.
+    manager.setOntologyLoaderConfiguration(
+        manager
+            .getOntologyLoaderConfiguration()
+            .setConnectionTimeout(CONNECTION_TIMEOUT_MILLIS)
+            .setRetriesToAttempt(1));
+    Set<IRI> refused = new LinkedHashSet<>();
+    if (offline) {
+      // Every web address is looked for in a file next to the ontology with a random name,
+      // which does not exist, so nothing is fetched.
+      IRI nowhere =
+          IRI.create(
+              ontologyFile.toAbsolutePath().resolveSibling(UUID.randomUUID() + ".none").toUri());
+      manager
+          .getIRIMappers()
+          .add(
+              (OWLOntologyIRIMapper)
+                  iri -> {
+                    String scheme = Objects.requireNonNullElse(iri.getScheme(), "");
+                    if (scheme.equals("http") || scheme.equals("https")) {
+                      refused.add(iri);
+                      return nowhere;
+                    }
+                    return null;
+                  });
+    }
     OWLOntology ontology;
     // Read from a stream that is closed here: OWLAPI's OBO parser leaves a file it opens itself
     // open. The file's address is still given, so that relative imports are found.
@@ -93,9 +138,19 @@ final class KnowledgeBaseOptions {
                   ? new StreamDocumentSource(in, address)
                   : new StreamDocumentSource(in, address, namedFormat, null));
     } catch (UnloadableImportException e) {
+      IRI imported = e.getImportsDeclaration().getIRI();
+      if (refused.contains(imported)) {
+        throw new IOException(
+            ontologyFile
+                + " imports "
+                + imported
+                + ", which --offline does not let DIP fetch from the network. Save it as a file"
+                + " next to the ontology and import that, or leave out --offline.",
+            e);
+      }
       throw new IOException(
           "Cannot load "
-              + e.getImportsDeclaration().getIRI()
+              + imported
               + ", which "
               + ontologyFile
               + " imports. Check that it exists and, if it is a web address, that you are"
@@ -103,6 +158,15 @@ final class KnowledgeBaseOptions {
           e);
     } catch (OWLOntologyCreationException e) {
       throw new IOException(cannotParse(namedFormat, e), e);
+    } catch (OWLRuntimeException | IllegalArgumentException e) {
+      // Some parsers fail with an unchecked exception, for example the RDF/JSON parser on any
+      // JSON object, and OWLAPI on an import with a relative address.
+      throw new IOException(
+          "Cannot read the ontology in "
+              + ontologyFile
+              + ": "
+              + Objects.requireNonNullElse(e.getMessage(), e.getClass().getSimpleName()),
+          e);
     }
     boolean readAsObo = manager.getOntologyFormat(ontology) instanceof OBODocumentFormat;
     if (readAsObo && !(namedFormat instanceof OBODocumentFormat)) {
@@ -115,12 +179,18 @@ final class KnowledgeBaseOptions {
     if (ontology.getAxiomCount(Imports.INCLUDED) == 0) {
       throw new IOException("The ontology in " + ontologyFile + " has no axioms");
     }
+    KnowledgeBase knowledgeBase;
     try {
-      return new Input(KnowledgeBase.from(ontology), new ManchesterSyntax(ontology));
+      knowledgeBase = KnowledgeBase.from(ontology);
     } catch (IllegalArgumentException e) {
+      // Thrown when an axiom of a type that cannot be defeasible is marked defeasible.
       throw new CommandFailedException(
           Objects.requireNonNullElse(e.getMessage(), "The ontology cannot be read"), e);
     }
+    for (String warning : KnowledgeBase.warnings(ontology)) {
+      err.println("warning: " + warning);
+    }
+    return new Input(knowledgeBase, new ManchesterSyntax(ontology));
   }
 
   /// The format that the file name names, by its extension, or null if it names none, or one
@@ -131,6 +201,7 @@ final class KnowledgeBaseOptions {
     return switch (extension) {
       case "ofn" -> new FunctionalSyntaxDocumentFormat();
       case "owx" -> new OWLXMLDocumentFormat();
+      case "rdf" -> new RDFXMLDocumentFormat();
       case "ttl" -> new TurtleDocumentFormat();
       case "omn" -> new ManchesterSyntaxDocumentFormat();
       case "obo" -> new OBODocumentFormat();
@@ -154,7 +225,7 @@ final class KnowledgeBaseOptions {
       }
     }
     if (namedFormat == null) {
-      return "Cannot read the ontology in " + ontologyFile + ": no OWL parser accepts it";
+      return "Cannot read the ontology in " + ontologyFile + ": no OWL parser accepts it" + where;
     }
     return "Cannot read the ontology in "
         + ontologyFile
@@ -188,7 +259,9 @@ final class KnowledgeBaseOptions {
     }
     if (Files.exists(file)) {
       try {
-        return DefeasibleReasoner.of(knowledgeBase, loadRanking(file, knowledgeBase));
+        return DefeasibleReasoner.builder(knowledgeBase)
+            .ranking(loadRanking(file, knowledgeBase))
+            .build();
       } catch (RankingMismatchException e) {
         err.println(
             "note: not using the ranking in " + file + ": " + e.getMessage() + ". Ranking again.");
@@ -222,7 +295,7 @@ final class KnowledgeBaseOptions {
       throws IOException, RankingMismatchException {
     try {
       return SavedRanking.load(knowledgeBase, file);
-    } catch (IllegalArgumentException e) {
+    } catch (MalformedRankingException e) {
       throw new CommandFailedException(
           file + " is not a saved ranking, so it was left unchanged: " + e.getMessage(), e);
     }

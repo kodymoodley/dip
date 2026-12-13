@@ -6,7 +6,6 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import org.assertj.core.api.SoftAssertions;
@@ -74,13 +73,13 @@ class KlmPropertiesTest {
     forEachQuestion((answers, question, seed) -> {
       for (Closure closure : Closure.values()) {
         for (Property property : propertiesOf(closure)) {
-          Optional<Boolean> conclusion = check(property, closure, question, answers);
-          if (conclusion.isPresent()) {
+          Outcome outcome = check(property, closure, question, answers);
+          if (outcome != Outcome.PREMISES_DO_NOT_HOLD) {
             premisesHeld.merge(new ClosureProperty(closure, property), 1, Integer::sum);
             softly
-                .assertThat(conclusion.orElseThrow())
+                .assertThat(outcome)
                 .as("%s in %s, seed %d, %s", property, closure, seed, question)
-                .isTrue();
+                .isEqualTo(Outcome.HOLDS);
           }
         }
       }
@@ -118,7 +117,7 @@ class KlmPropertiesTest {
   /// Visits [#QUESTIONS_PER_KNOWLEDGE_BASE] random questions for each consistent knowledge base
   /// of [#KNOWLEDGE_BASES] random ones.
   private static void forEachQuestion(QuestionVisitor visitor) {
-    for (int seed = 0; seed < KNOWLEDGE_BASES; seed++) {
+    for (int seed : RandomKnowledgeBases.seeds(KNOWLEDGE_BASES).toArray()) {
       var random = new Random(seed);
       var kb = KnowledgeBase.from(RandomKnowledgeBases.taxonomyOrMixed(seed, random));
       try (var reasoner = DefeasibleReasoner.of(kb)) {
@@ -146,8 +145,15 @@ class KlmPropertiesTest {
     };
   }
 
-  /// Whether the property's conclusion holds, or empty when its premises do not hold.
-  private static Optional<Boolean> check(
+  /// What checking a property for one question found.
+  private enum Outcome {
+    HOLDS,
+    FAILS,
+    PREMISES_DO_NOT_HOLD
+  }
+
+  /// Whether the property's conclusion holds, when its premises hold.
+  private static Outcome check(
       Property property, Closure closure, Question question, Answers answers) {
     OWLClassExpression c = question.c();
     OWLClassExpression d = question.d();
@@ -162,9 +168,9 @@ class KlmPropertiesTest {
           case RM -> answers.holds(closure, c, e) && !answers.holds(closure, c, Concepts.not(d));
         };
     if (!premises) {
-      return Optional.empty();
+      return Outcome.PREMISES_DO_NOT_HOLD;
     }
-    return Optional.of(
+    boolean conclusion =
         switch (property) {
           case REF -> answers.holds(closure, c, c);
           case LLE ->
@@ -175,7 +181,8 @@ class KlmPropertiesTest {
           case OR -> answers.holds(closure, Concepts.or(List.of(c, d)), e);
           case CM, RM -> answers.holds(closure, and(c, d), e);
           case CUT -> answers.holds(closure, c, e);
-        });
+        };
+    return conclusion ? Outcome.HOLDS : Outcome.FAILS;
   }
 
   private static OWLClassExpression and(OWLClassExpression first, OWLClassExpression second) {

@@ -9,14 +9,18 @@ import static org.assertj.core.api.Assertions.assertThatIOException;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
+import com.sun.net.httpserver.HttpServer;
 import io.github.kodymoodley.dip.TestCases.TestCase;
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -109,7 +113,7 @@ class SavedRankingTest {
             SubClassOf(Annotation(dip:rank "0") %s)
             """
                 .formatted(BIRDS_FLY));
-    assertThatIllegalArgumentException()
+    assertThatExceptionOfType(MalformedRankingException.class)
         .isThrownBy(() -> SavedRanking.fromOntology(KnowledgeBases.PENGUINS, saved))
         .withMessageContaining("fingerprint");
   }
@@ -134,13 +138,64 @@ class SavedRankingTest {
   }
 
   @Test
+  void aRankChangedByHandIsNoticed() throws IOException {
+    Path file = savedFile();
+    String saved = Files.readString(file);
+    // Moves the Penguin default from rank 1 down to rank 0.
+    String changed =
+        saved.replace(
+            "Annotation(dip:rank \"1\"^^xsd:integer)", "Annotation(dip:rank \"0\"^^xsd:integer)");
+    assertThat(changed).isNotEqualTo(saved);
+    Files.writeString(file, changed);
+    assertThatExceptionOfType(MalformedRankingException.class)
+        .isThrownBy(() -> SavedRanking.load(KnowledgeBases.PENGUINS, file))
+        .withMessageContaining("changed by hand");
+  }
+
+  /// A saved ranking that declares an import is refused without fetching the import, so that
+  /// reading a ranking file never makes a request that the file chooses.
+  @Test
+  void anImportInASavedRankingIsNotFetched() throws IOException {
+    AtomicInteger requests = new AtomicInteger();
+    HttpServer server =
+        HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+    server.createContext(
+        "/",
+        exchange -> {
+          requests.incrementAndGet();
+          exchange.sendResponseHeaders(404, -1);
+          exchange.close();
+        });
+    server.start();
+    try {
+      String host = server.getAddress().getAddress().getHostAddress();
+      String address =
+          "http://"
+              + (host.contains(":") ? "[" + host + "]" : host)
+              + ":"
+              + server.getAddress().getPort()
+              + "/imported.owl";
+      String saved =
+          Files.readString(savedFile())
+              .replaceFirst("Ontology\\(<([^>]*)>", "Ontology(<$1>\nImport(<" + address + ">)");
+      Path file = Files.writeString(folder.resolve("imports-web.ofn"), saved);
+      assertThatExceptionOfType(MalformedRankingException.class)
+          .isThrownBy(() -> SavedRanking.load(KnowledgeBases.PENGUINS, file))
+          .withMessageContaining("imports no other ontology");
+    } finally {
+      server.stop(0);
+    }
+    assertThat(requests).hasValue(0);
+  }
+
+  @Test
   void aSavedRankingThatImportsAnotherOntologyIsRejected() throws IOException {
     String saved =
         Files.readString(savedFile())
             .replaceFirst(
                 "Ontology\\(<([^>]*)>", "Ontology(<$1>\nImport(<file:missing-import.ofn>)");
     Path file = Files.writeString(folder.resolve("imports.ofn"), saved);
-    assertThatIllegalArgumentException()
+    assertThatExceptionOfType(MalformedRankingException.class)
         .isThrownBy(() -> SavedRanking.load(KnowledgeBases.PENGUINS, file))
         .withMessageContaining("imports no other ontology");
   }
@@ -190,7 +245,7 @@ class SavedRankingTest {
   @Test
   void aRankWithNoDefaultsIsRejected() {
     assertMalformed(
-        "cannot be empty",
+        "has no defaults",
         "SubClassOf(Annotation(dip:rank \"1\") %s)".formatted(BIRDS_FLY),
         "SubClassOf(Annotation(dip:rank \"1\") %s)".formatted(PENGUINS_DO_NOT_FLY));
   }
@@ -205,7 +260,7 @@ class SavedRankingTest {
             "1",
             "SubClassOf(Annotation(dip:rank \"0\") %s)".formatted(BIRDS_FLY),
             "SubClassOf(Annotation(dip:rank \"%s\") %s)".formatted(rank, PENGUINS_DO_NOT_FLY));
-    assertThatIllegalArgumentException()
+    assertThatExceptionOfType(MalformedRankingException.class)
         .isThrownBy(() -> SavedRanking.fromOntology(KnowledgeBases.PENGUINS, saved))
         .withMessageContaining("lower than the number of defaults");
   }
@@ -327,7 +382,7 @@ class SavedRankingTest {
   /// rejected as not being in the format, by the rule whose message contains `expectedMessage`.
   private static void assertMalformed(String expectedMessage, String... axioms) {
     OWLOntology saved = saved("1", axioms);
-    assertThatIllegalArgumentException()
+    assertThatExceptionOfType(MalformedRankingException.class)
         .isThrownBy(() -> SavedRanking.fromOntology(KnowledgeBases.PENGUINS, saved))
         .withMessageContaining(expectedMessage);
   }

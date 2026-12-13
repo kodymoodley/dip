@@ -9,7 +9,9 @@ import java.util.Set;
 import java.util.stream.Stream;
 import org.semanticweb.owlapi.model.AxiomType;
 import org.semanticweb.owlapi.model.OWLAxiom;
+import org.semanticweb.owlapi.model.OWLClassExpression;
 import org.semanticweb.owlapi.model.OWLIndividual;
+import org.semanticweb.owlapi.model.OWLObject;
 
 /// Splits assertions into clusters: groups whose individuals are linked, directly or through
 /// other assertions of the group (docs/algorithms.md, Section 7, "Clusters"). An individual's
@@ -18,7 +20,9 @@ import org.semanticweb.owlapi.model.OWLIndividual;
 ///
 /// This holds only when nothing but the assertions links individuals. A nominal in the strict
 /// axioms or in a default, the top object or data property, a `HasKey` axiom or a SWRL rule can
-/// link individuals that share no assertion, so then all assertions form one cluster.
+/// link individuals that share no assertion, so then all assertions form one cluster. A
+/// question can link them too: one that uses the top object or data property involves every
+/// cluster (see [#linksEveryIndividual]).
 ///
 /// Stateless and safe to use from any thread.
 final class Clusters {
@@ -71,9 +75,17 @@ final class Clusters {
     return Stream.concat(assertion.individualsInSignature(), assertion.anonymousIndividuals());
   }
 
-  private static boolean usesTopProperty(OWLAxiom axiom) {
-    return axiom.containsEntityInSignature(Concepts.factory().getOWLTopObjectProperty())
-        || axiom.containsEntityInSignature(Concepts.factory().getOWLTopDataProperty());
+  /// Whether a question about `concept` can depend on every cluster, not only on the clusters of
+  /// the individuals it names. It can when the concept uses the top object or data property,
+  /// which links every pair of individuals: `topObjectProperty some C` holds for an individual
+  /// when any individual is a C (docs/proofs.md, Section 3.3).
+  static boolean linksEveryIndividual(OWLClassExpression concept) {
+    return usesTopProperty(concept);
+  }
+
+  private static boolean usesTopProperty(OWLObject object) {
+    return object.containsEntityInSignature(Concepts.factory().getOWLTopObjectProperty())
+        || object.containsEntityInSignature(Concepts.factory().getOWLTopDataProperty());
   }
 
   private static void join(

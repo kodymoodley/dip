@@ -15,6 +15,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -339,5 +340,118 @@ class KnowledgeBaseTest {
     var bc = new Default(B, C);
     assertThat(KnowledgeBase.of(Set.of(), List.of(ab, bc), Set.of()))
         .isEqualTo(KnowledgeBase.of(Set.of(), List.of(bc, ab), Set.of()));
+  }
+
+  @Nested
+  class Warnings {
+
+    @Test
+    void aCleanOntologyHasNoWarnings() {
+      var ontology =
+          ontology(
+              """
+              SubClassOf(:A :B)
+              SubClassOf(Annotation(dip:defeasible "true") :B :C)
+              ClassAssertion(:A :a)
+              AnnotationAssertion(rdfs:label :A "A")
+              """);
+      assertThat(KnowledgeBase.warnings(ontology)).isEmpty();
+    }
+
+    @Test
+    void aDefeasibleValueThatIsNeitherTrueNorFalseIsReported() {
+      var ontology =
+          ontology(
+              """
+              SubClassOf(Annotation(dip:defeasible "yes") :A :B)
+              SubClassOf(Annotation(dip:defeasible "false") :B :C)
+              """);
+      assertThat(KnowledgeBase.warnings(ontology))
+          .singleElement(InstanceOfAssertFactories.STRING)
+          .contains("\"yes\"")
+          .contains("read as strict");
+      assertThat(KnowledgeBase.from(ontology).defaults()).isEmpty();
+    }
+
+    @Test
+    void aNameThatTheParserMadeUpIsReported() {
+      var ontology = ontology("SubClassOf(:A <http://org.semanticweb.owlapi/error#Error1>)");
+      assertThat(KnowledgeBase.warnings(ontology))
+          .singleElement(InstanceOfAssertFactories.STRING)
+          .contains("error#Error1");
+    }
+
+    /// In RDF, `:a :eats :b .` with `:eats` not declared is read as an annotation.
+    @Test
+    void statementsReadAsAnnotationsForWantOfADeclarationAreReported() {
+      var ontology =
+          ontology(
+              """
+              AnnotationAssertion(:eats :a :b)
+              AnnotationAssertion(:eats :b :c)
+              """);
+      assertThat(KnowledgeBase.warnings(ontology))
+          .singleElement(InstanceOfAssertFactories.STRING)
+          .contains("2 statement(s)")
+          .contains("urn:test#eats");
+    }
+
+    /// Dublin Core and SKOS properties are often used without a declaration. With a text value
+    /// they cannot be a misread role assertion.
+    @Test
+    void anUndeclaredPropertyWithTextValuesIsNotReported() {
+      var ontology =
+          ontology(
+              """
+              AnnotationAssertion(<http://purl.org/dc/elements/1.1/title> :a "A title")
+              AnnotationAssertion(<http://www.w3.org/2004/02/skos/core#prefLabel> :a "a"@en)
+              """);
+      assertThat(KnowledgeBase.warnings(ontology)).isEmpty();
+    }
+
+    @Test
+    void anUndeclaredPropertyIsReportedForItsStatementsWithAnIndividualAsValueOnly() {
+      var ontology =
+          ontology(
+              """
+              AnnotationAssertion(:eats :a :b)
+              AnnotationAssertion(:eats :b "fish")
+              """);
+      assertThat(KnowledgeBase.warnings(ontology))
+          .singleElement(InstanceOfAssertFactories.STRING)
+          .contains("1 statement(s)")
+          .contains("urn:test#eats");
+    }
+
+    @Test
+    void aDeclaredAnnotationPropertyIsNotReported() {
+      var ontology =
+          ontology(
+              """
+              Declaration(AnnotationProperty(:note))
+              AnnotationAssertion(:note :a "a note")
+              """);
+      assertThat(KnowledgeBase.warnings(ontology)).isEmpty();
+    }
+
+    @Test
+    void constructsBeyondShiqInTheStrictAxiomsOrDefaultsAreReported() {
+      var ontology =
+          ontology(
+              """
+              SubClassOf(:A ObjectOneOf(:a))
+              SubClassOf(Annotation(dip:defeasible "true") :B ObjectHasSelf(:r))
+              SubObjectPropertyOf(ObjectPropertyChain(:r :r) :r)
+              """);
+      assertThat(KnowledgeBase.warnings(ontology))
+          .singleElement(InstanceOfAssertFactories.STRING)
+          .contains("Self, nominals, role chains");
+    }
+
+    @Test
+    void aNominalInAnAssertionIsNotReported() {
+      var ontology = ontology("ClassAssertion(ObjectHasValue(:r :b) :a)");
+      assertThat(KnowledgeBase.warnings(ontology)).isEmpty();
+    }
   }
 }

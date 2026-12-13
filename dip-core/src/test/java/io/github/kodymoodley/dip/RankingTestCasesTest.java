@@ -50,7 +50,7 @@ class RankingTestCasesTest {
   void theDefaultsOfInfiniteRankAreInTheOrderOfTheKnowledgeBase(TestCase testCase) {
     var kb = KnowledgeBase.from(testCase.ontology());
     try (var ranked = RankedKnowledgeBase.of(kb, HERMIT)) {
-      List<Default> infinite = ranked.ranking().infiniteRank();
+      List<Default> infinite = List.copyOf(ranked.ranking().infiniteRank());
       assertThat(infinite).isEqualTo(Ordered.intersection(kb.defaults(), infinite));
     }
   }
@@ -60,9 +60,9 @@ class RankingTestCasesTest {
   void theRankingIsAsExpected(TestCase testCase) {
     JsonNode expected = testCase.expected().get("ranking");
     List<Set<OWLAxiom>> expectedRanks = new ArrayList<>();
-    expected
-        .get("ranks")
-        .forEach(rank -> expectedRanks.add(testCase.parser().subClassAxioms(rank)));
+    for (JsonNode rank : expected.get("ranks")) {
+      expectedRanks.add(testCase.parser().subClassAxioms(rank));
+    }
     try (var ranked = rank(testCase)) {
       List<Set<OWLAxiom>> actualRanks =
           ranked.ranking().ranks().stream().map(TestCases::asAxioms).toList();
@@ -79,10 +79,7 @@ class RankingTestCasesTest {
     try (var ranked = rank(testCase)) {
       for (Map.Entry<String, JsonNode> entry :
           testCase.expected().get("conceptRanks").properties()) {
-        Rank expected =
-            entry.getValue().isInt()
-                ? new Rank.Finite(entry.getValue().asInt())
-                : new Rank.Infinite();
+        Rank expected = expectedRank(entry.getValue());
         assertThat(ranked.rankOf(testCase.parser().concept(entry.getKey())))
             .as("rank of %s", entry.getKey())
             .isEqualTo(expected);
@@ -92,5 +89,17 @@ class RankingTestCasesTest {
 
   private static RankedKnowledgeBase rank(TestCase testCase) {
     return RankedKnowledgeBase.of(KnowledgeBase.from(testCase.ontology()), HERMIT);
+  }
+
+  /// The rank a test case expects: a number, or the text `infinite`. Anything else is a mistake
+  /// in the test case, not an infinite rank.
+  private static Rank expectedRank(JsonNode value) {
+    if (value.isInt()) {
+      return new Rank.Finite(value.asInt());
+    }
+    if (value.asText().equals("infinite")) {
+      return new Rank.Infinite();
+    }
+    throw new IllegalArgumentException("A rank must be a number or \"infinite\": " + value);
   }
 }

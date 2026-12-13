@@ -1,8 +1,11 @@
 package io.github.kodymoodley.dip;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.SequencedSet;
 import java.util.Set;
 import org.semanticweb.owlapi.model.OWLAxiom;
 
@@ -13,31 +16,71 @@ import org.semanticweb.owlapi.model.OWLAxiom;
 /// strict axioms as `antecedent ⊑ consequent`. Users see these defaults as "totally
 /// exceptional".
 ///
-/// Instances are immutable and safe to share between threads.
+/// Rankings come only from DIP: from [DefeasibleReasoner#ranking] and [SavedRanking]. A ranking
+/// knows which knowledge base it was computed for, and [DefeasibleReasoner] refuses it for any
+/// other. That is why this is a class with no public constructor rather than a record: a ranking
+/// built by hand, with a default on the wrong rank, would give wrong answers without any error.
 ///
-/// @param strictAxioms the strict axioms T*: the strict axioms of the knowledge base, together
-///     with `C ⊑ D` for each default `C ⊑~ D` of infinite rank
-/// @param ranks the defaults of each finite rank, from rank 0 up; no rank is empty
-/// @param infiniteRank the defaults of infinite rank
-public record Ranking(
-    Set<OWLAxiom> strictAxioms, List<List<Default>> ranks, List<Default> infiniteRank) {
+/// Two rankings are equal when they have the same strict axioms, the same defaults on each rank
+/// and the same knowledge base; the order inside each rank does not matter. Instances are
+/// immutable and safe to share between threads.
+public final class Ranking {
+
+  private final String knowledgeBaseFingerprint;
+  private final SequencedSet<OWLAxiom> strictAxioms;
+  private final List<SequencedSet<Default>> ranks;
+  private final SequencedSet<Default> infiniteRank;
 
   /// Makes a ranking from its parts, keeping the order of every collection.
   ///
+  /// @param knowledgeBaseFingerprint the [Fingerprint] of the knowledge base that was ranked
+  /// @param strictAxioms T*: the strict axioms of the knowledge base, together with `C ⊑ D` for
+  ///     each default `C ⊑~ D` of infinite rank
+  /// @param ranks the defaults of each finite rank, from rank 0 up
+  /// @param infiniteRank the defaults of infinite rank
   /// @throws NullPointerException if any argument or element is null
   /// @throws IllegalArgumentException if a rank is empty or a default appears more than once
-  public Ranking {
-    strictAxioms = Ordered.copyOf(strictAxioms);
-    ranks = ranks.stream().map(List::copyOf).toList();
-    infiniteRank = List.copyOf(infiniteRank);
+  Ranking(
+      String knowledgeBaseFingerprint,
+      Collection<OWLAxiom> strictAxioms,
+      List<? extends Collection<Default>> ranks,
+      Collection<Default> infiniteRank) {
+    this.knowledgeBaseFingerprint =
+        Objects.requireNonNull(knowledgeBaseFingerprint, "knowledgeBaseFingerprint");
+    this.strictAxioms = Ordered.copyOf(strictAxioms);
+    this.ranks = ranks.stream().map(Ordered::copyOf).toList();
+    this.infiniteRank = Ordered.copyOf(infiniteRank);
     Set<Default> seen = new HashSet<>();
-    for (List<Default> rank : ranks) {
-      if (rank.isEmpty()) {
-        throw new IllegalArgumentException("A rank cannot be empty: " + ranks);
+    for (int i = 0; i < ranks.size(); i++) {
+      if (this.ranks.get(i).isEmpty()) {
+        throw new IllegalArgumentException("Rank " + i + " has no defaults");
       }
-      requireNew(rank, seen);
+      requireNew(ranks.get(i), seen);
     }
     requireNew(infiniteRank, seen);
+  }
+
+  /// The strict axioms T*.
+  ///
+  /// @return the strict axioms of the knowledge base, together with `C ⊑ D` for each default
+  ///     `C ⊑~ D` of infinite rank, in the order of the knowledge base
+  public SequencedSet<OWLAxiom> strictAxioms() {
+    return strictAxioms;
+  }
+
+  /// The defaults of each finite rank.
+  ///
+  /// @return the ranks, from rank 0 up; no rank is empty, and within a rank the defaults are in
+  ///     the order of the knowledge base
+  public List<SequencedSet<Default>> ranks() {
+    return ranks;
+  }
+
+  /// The defaults of infinite rank, which no element of any model can satisfy as antecedents.
+  ///
+  /// @return the defaults, in the order of the knowledge base
+  public SequencedSet<Default> infiniteRank() {
+    return infiniteRank;
   }
 
   /// The highest finite rank, n in docs/algorithms.md.
@@ -56,28 +99,44 @@ public record Ranking(
       throw new IllegalArgumentException("A rank cannot be negative: " + i);
     }
     List<Default> result = new ArrayList<>();
-    for (List<Default> rank : ranks.subList(Math.min(i, ranks.size()), ranks.size())) {
+    for (SequencedSet<Default> rank : ranks.subList(Math.min(i, ranks.size()), ranks.size())) {
       result.addAll(rank);
     }
     return result;
   }
 
-  /// Whether this could be the ranking of the knowledge base: it has the same defaults, and its
-  /// strict axioms are those of the knowledge base together with `C ⊑ D` for each default
-  /// `C ⊑~ D` of infinite rank. It does not check that each default has the rank that ranking
-  /// would give it; [SavedRanking] makes sure of that with a fingerprint.
-  boolean matches(KnowledgeBase knowledgeBase) {
-    Set<Default> defaults = new HashSet<>(fromRank(0));
-    defaults.addAll(infiniteRank);
-    Set<OWLAxiom> expectedStrict = new HashSet<>(knowledgeBase.strictAxioms());
-    for (Default d : infiniteRank) {
-      expectedStrict.add(d.asSubClassOf());
-    }
-    return defaults.equals(new HashSet<>(knowledgeBase.defaults()))
-        && strictAxioms.equals(expectedStrict);
+  /// Whether this is a ranking of the knowledge base: one computed for a knowledge base with the
+  /// same strict axioms and defaults.
+  boolean isFor(KnowledgeBase knowledgeBase) {
+    return knowledgeBaseFingerprint.equals(Fingerprint.of(knowledgeBase));
   }
 
-  private static void requireNew(List<Default> defaults, Set<Default> seen) {
+  /// The fingerprint of the knowledge base this ranking was computed for.
+  String knowledgeBaseFingerprint() {
+    return knowledgeBaseFingerprint;
+  }
+
+  @Override
+  public boolean equals(Object other) {
+    return other instanceof Ranking that
+        && knowledgeBaseFingerprint.equals(that.knowledgeBaseFingerprint)
+        && strictAxioms.equals(that.strictAxioms)
+        && ranks.equals(that.ranks)
+        && infiniteRank.equals(that.infiniteRank);
+  }
+
+  @Override
+  public int hashCode() {
+    return Objects.hash(knowledgeBaseFingerprint, strictAxioms, ranks, infiniteRank);
+  }
+
+  /// The ranks and the defaults of infinite rank, for messages.
+  @Override
+  public String toString() {
+    return "Ranking[ranks=" + ranks + ", infiniteRank=" + infiniteRank + "]";
+  }
+
+  private static void requireNew(Collection<Default> defaults, Set<Default> seen) {
     for (Default d : defaults) {
       if (!seen.add(d)) {
         throw new IllegalArgumentException("A default appears more than once: " + d);

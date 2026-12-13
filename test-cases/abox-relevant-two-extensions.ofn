@@ -1,0 +1,14 @@
+Prefix(:=<http://example.org/dip/abox-relevant-two-extensions#>)
+Prefix(owl:=<http://www.w3.org/2002/07/owl#>)
+Prefix(xsd:=<http://www.w3.org/2001/XMLSchema#>)
+Prefix(dip:=<http://cair.org.za/>)
+
+Ontology(<http://example.org/dip/abox-relevant-two-extensions>
+Declaration(Class(:B)) Declaration(Class(:C)) Declaration(ObjectProperty(:r)) Declaration(NamedIndividual(:a)) Declaration(NamedIndividual(:c))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :B ObjectComplementOf(:C))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :B ObjectAllValuesFrom(:r :C))
+SubClassOf(Annotation(dip:defeasible "true"^^xsd:boolean) :B ObjectAllValuesFrom(:r ObjectComplementOf(:C)))
+ClassAssertion(:B :a)
+ClassAssertion(:B :c)
+ObjectPropertyAssertion(:r :a :c)
+)

@@ -1,0 +1,51 @@
+# Checks every dependency, including the ones they bring in, against the OSV database of known
+# vulnerabilities. It runs on every change, and also each week, because new vulnerabilities are
+# found in libraries that have not changed. osv-scanner.toml lists the ones DIP is not affected
+# by, with the reasons.
+#
+# Maven lists the dependencies, as a CycloneDX bill of materials, and OSV-Scanner checks that
+# list. OSV-Scanner cannot read the poms itself: it looks up each module on Maven Central, where
+# the modules that the others depend on, such as dip-core, are not published, or not in this
+# version.
+name: scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      # One list for all the modules, in target/bom.json. The modules are built first so that
+      # each one can find the others. OSV-Scanner reads a CycloneDX file by its name.
+      - name: List the dependencies
+        run: |
+          ./mvnw -B -ntp -q -DskipTests -Djacoco.skip=true \
+            package org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom
+          cp target/bom.json target/dip.cdx.json
+      - uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+        with:
+          scan-args: |-
+            --config=osv-scanner.toml
+            --lockfile=target/dip.cdx.json

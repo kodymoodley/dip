@@ -1,0 +1,11 @@
+# Known vulnerabilities that the scan in .github/workflows/scan.yml does not fail on. Each entry
+# says why DIP is not affected, and expires, so that it is looked at again.
+
+[[IgnoredVulns]]
+id = "GHSA-jw7r-rxff-gv24"
+effectiveUntil = 2027-06-30
+reason = """
+apache-mime4j-core 0.7.2 comes from HermiT through axiom-api 1.2.14. The flaw is in parsing MIME
+messages. DIP and HermiT never parse MIME messages, and a newer mime4j may not work with axiom
+1.2.14, so it is kept.
+"""

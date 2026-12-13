@@ -23,7 +23,7 @@ class DefaultSelectionTest {
   class Rational {
 
     private final Ranking ranking =
-        new Ranking(Set.of(), List.of(List.of(A, B), List.of(C), List.of(D)), List.of());
+        new Ranking("test", Set.of(), List.of(List.of(A, B), List.of(C), List.of(D)), List.of());
 
     @Test
     void whenEverythingFitsAllDefaultsApply() {
@@ -50,7 +50,7 @@ class DefaultSelectionTest {
     @Test
     void moreDefaultsBeatFewerWithinARank() {
       // B conflicts with both A and C, so {A, C} is larger than {B}.
-      var ranking = new Ranking(Set.of(), List.of(List.of(A, B, C)), List.of());
+      var ranking = new Ranking("test", Set.of(), List.of(List.of(A, B, C)), List.of());
       var fits = ConflictSets.of(Set.of(A, B), Set.of(B, C));
       assertThat(DefaultSelection.lexicographicBases(ranking, fits)).containsExactly(List.of(A, C));
     }
@@ -58,7 +58,7 @@ class DefaultSelectionTest {
     @Test
     void aHigherRankCountsBeforeAnyNumberOfLowerOnes() {
       // D on rank 1 conflicts with A, B and C on rank 0; keeping D wins although it costs three.
-      var ranking = new Ranking(Set.of(), List.of(List.of(A, B, C), List.of(D)), List.of());
+      var ranking = new Ranking("test", Set.of(), List.of(List.of(A, B, C), List.of(D)), List.of());
       var fits = ConflictSets.of(Set.of(A, D), Set.of(B, D), Set.of(C, D));
       assertThat(DefaultSelection.lexicographicBases(ranking, fits)).containsExactly(List.of(D));
     }
@@ -66,7 +66,7 @@ class DefaultSelectionTest {
     @Test
     void aTieAtAHigherRankIsDecidedByTheLowerRanks() {
       // On rank 1, {C} and {D} tie. Only {C} leaves room for both A and B on rank 0.
-      var ranking = new Ranking(Set.of(), List.of(List.of(A, B), List.of(C, D)), List.of());
+      var ranking = new Ranking("test", Set.of(), List.of(List.of(A, B), List.of(C, D)), List.of());
       var fits = ConflictSets.of(Set.of(C, D), Set.of(D, A));
       assertThat(DefaultSelection.lexicographicBases(ranking, fits))
           .containsExactly(List.of(C, A, B));
@@ -74,7 +74,7 @@ class DefaultSelectionTest {
 
     @Test
     void tiesThatSurviveToRankZeroGiveSeveralBases() {
-      var ranking = new Ranking(Set.of(), List.of(List.of(A, B)), List.of());
+      var ranking = new Ranking("test", Set.of(), List.of(List.of(A, B)), List.of());
       var fits = ConflictSets.of(Set.of(A, B));
       assertThat(DefaultSelection.lexicographicBases(ranking, fits))
           .containsExactlyInAnyOrder(List.of(A), List.of(B));
@@ -82,7 +82,7 @@ class DefaultSelectionTest {
 
     @Test
     void withNoDefaultsTheOnlyBasisIsEmpty() {
-      var ranking = new Ranking(Set.of(), List.of(), List.of());
+      var ranking = new Ranking("test", Set.of(), List.of(), List.of());
       assertThat(DefaultSelection.lexicographicBases(ranking, ConflictSets.of()))
           .containsExactly(List.of());
     }
@@ -93,7 +93,7 @@ class DefaultSelectionTest {
 
     /// Two justifications: {A, C} with lowest rank 0 and {D, E} with lowest rank 1.
     private final Ranking ranking =
-        new Ranking(Set.of(), List.of(List.of(A, B), List.of(C, D), List.of(E)), List.of());
+        new Ranking("test", Set.of(), List.of(List.of(A, B), List.of(C, D), List.of(E)), List.of());
 
     private final ConflictSets fits = ConflictSets.of(Set.of(A, C), Set.of(D, E));
 
@@ -133,7 +133,7 @@ class DefaultSelectionTest {
     for (int i = 0; i < 8; i++) {
       ranks.add(List.of(defaultNamed("d" + i)));
     }
-    var ranking = new Ranking(Set.of(), ranks, List.of());
+    var ranking = new Ranking("test", Set.of(), ranks, List.of());
     List<Integer> asked = new ArrayList<>();
     int first =
         DefaultSelection.firstFittingRank(

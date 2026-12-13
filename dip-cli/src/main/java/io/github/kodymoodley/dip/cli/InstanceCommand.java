@@ -53,7 +53,7 @@ final class InstanceCommand implements Callable<Integer> {
   @Override
   public Integer call() throws IOException {
     Set<Closure> chosen = closures.chosenForIndividuals(spec.commandLine());
-    KnowledgeBaseOptions.Input input = options.read();
+    KnowledgeBaseOptions.Input input = options.read(spec.commandLine().getErr());
     OWLNamedIndividual individual = input.syntax().individual(individualName);
     OWLClassExpression concept = input.syntax().classExpression(className);
     try (var reasoner =

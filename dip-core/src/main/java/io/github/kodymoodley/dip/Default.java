@@ -70,15 +70,21 @@ public record Default(OWLClassExpression antecedent, OWLClassExpression conseque
     return switch (axiom) {
       case OWLSubClassOfAxiom s ->
           Optional.of(List.of(new Default(s.getSubClass(), s.getSuperClass())));
-      case OWLDisjointClassesAxiom d -> Optional.of(forEachPair(d.getOperandsAsList()));
+      case OWLDisjointClassesAxiom d -> Optional.of(forDisjointClasses(d.getOperandsAsList()));
       case OWLEquivalentClassesAxiom e ->
           Optional.of(List.of(forEquivalentClasses(e.getOperandsAsList())));
       default -> Optional.empty();
     };
   }
 
-  /// [#forDisjointClasses] for each pair of the classes, each pair once.
-  private static List<Default> forEachPair(List<OWLClassExpression> classes) {
+  /// The defaults that a defeasible `DisjointClasses(C1 … Cn)` gives: one for each pair of the
+  /// classes, as [#forDisjointClasses(OWLClassExpression, OWLClassExpression)] makes it, each pair
+  /// once, in the order of the list (docs/algorithms.md, Section 2).
+  ///
+  /// @param classes the classes
+  /// @return the defaults; none when there are fewer than two classes
+  /// @throws NullPointerException if `classes` or a class is null
+  public static List<Default> forDisjointClasses(List<? extends OWLClassExpression> classes) {
     List<Default> pairs = new ArrayList<>();
     for (int i = 0; i < classes.size(); i++) {
       for (int j = i + 1; j < classes.size(); j++) {

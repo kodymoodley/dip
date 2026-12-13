@@ -1,0 +1,33 @@
+# Opens pull requests that update the Maven dependencies and plugins and the GitHub Actions,
+# once a week. The build workflow tests each one. Updates to OWLAPI and HermiT are held back,
+# because DIP uses the same versions as Protégé (see pom.xml).
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: net.sourceforge.owlapi:owlapi-distribution
+      - dependency-name: net.sourceforge.owlapi:org.semanticweb.hermit
+    groups:
+      # Build plugins change nothing in the published jars, so they come in one pull request.
+      build-plugins:
+        patterns:
+          - org.apache.maven.plugins:*
+          - org.jacoco:*
+          - org.pitest:*
+          - org.cyclonedx:*
+          - com.diffplug.spotless:*
+          - org.sonatype.central:*
+          - com.google.errorprone:*
+          - com.uber.nullaway:*
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns:
+          - '*'

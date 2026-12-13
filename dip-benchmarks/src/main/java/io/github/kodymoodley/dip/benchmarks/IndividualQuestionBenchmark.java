@@ -24,12 +24,12 @@ import org.openjdk.jmh.annotations.Warmup;
 @State(Scope.Benchmark)
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.MILLISECONDS)
-@Fork(1)
-@Warmup(iterations = 1, time = 2)
-@Measurement(iterations = 3, time = 2)
+@Fork(3)
+@Warmup(iterations = 3, time = 2)
+@Measurement(iterations = 5, time = 2)
 public class IndividualQuestionBenchmark {
 
-  @Param({"4", "8"})
+  @Param({"4", "6", "8"})
   public int individuals;
 
   @Param({"false", "true"})
@@ -51,7 +51,7 @@ public class IndividualQuestionBenchmark {
 
   @Benchmark
   public boolean ask() {
-    try (var reasoner = DefeasibleReasoner.of(knowledgeBase, ranking)) {
+    try (var reasoner = DefeasibleReasoner.builder(knowledgeBase).ranking(ranking).build()) {
       return reasoner.entailsInstanceInEveryExtension(
           closure, Generated.individual(0), Generated.cls("HasWings"));
     }

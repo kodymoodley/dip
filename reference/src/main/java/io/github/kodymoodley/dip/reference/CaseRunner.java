@@ -58,11 +58,15 @@ public final class CaseRunner {
     System.exit(runner.failures.isEmpty() ? 0 : 1);
   }
 
-  /// Checks every case in `folder` and returns the failed checks, one line each. An empty list
-  /// means every expectation holds.
-  static List<String> failures(Path folder) throws IOException, OWLOntologyCreationException {
+  /// Checks the case with the given id in `folder` and returns the failed checks, one line each.
+  /// An empty list means every expectation holds.
+  static List<String> failures(Path folder, String caseId)
+      throws IOException, OWLOntologyCreationException {
     CaseRunner runner = new CaseRunner(false);
-    runner.runFolder(folder, Set.of());
+    runner.runFolder(folder, Set.of(caseId));
+    if (runner.checks == 0) {
+      throw new IllegalArgumentException("No test case with the id " + caseId);
+    }
     return List.copyOf(runner.failures);
   }
 

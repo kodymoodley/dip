@@ -4,7 +4,7 @@ import io.github.kodymoodley.dip.Default;
 import io.github.kodymoodley.dip.Ranking;
 import java.io.IOException;
 import java.io.PrintWriter;
-import java.util.List;
+import java.util.Collection;
 import java.util.concurrent.Callable;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
@@ -26,7 +26,7 @@ final class RankCommand implements Callable<Integer> {
 
   @Override
   public Integer call() throws IOException {
-    KnowledgeBaseOptions.Input input = options.read();
+    KnowledgeBaseOptions.Input input = options.read(spec.commandLine().getErr());
     PrintWriter out = spec.commandLine().getOut();
     try (var reasoner = options.openReasoner(input.knowledgeBase(), spec.commandLine().getErr())) {
       out.println("Consistent: " + Table.yesOrNo(reasoner.isConsistent()));
@@ -45,7 +45,7 @@ final class RankCommand implements Callable<Integer> {
   }
 
   private static void printDefaults(
-      PrintWriter out, String heading, List<Default> defaults, ManchesterSyntax syntax) {
+      PrintWriter out, String heading, Collection<Default> defaults, ManchesterSyntax syntax) {
     out.println(heading + ":");
     for (Default d : defaults) {
       out.println("  " + syntax.render(d));

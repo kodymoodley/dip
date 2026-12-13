@@ -1,0 +1,87 @@
+{
+  "id": "cardinality-restriction",
+  "title": "Defaults with cardinality restrictions",
+  "source": "Code review 5 (DIP-05): no test case had a cardinality restriction with an ordinary filler",
+  "consistent": true,
+  "ranking": {
+    "ranks": [
+      [
+        "Parent SubClassOf hasChild min 2 Person"
+      ]
+    ],
+    "infinite": []
+  },
+  "conceptRanks": {
+    "Parent": 0,
+    "OnlyChildParent": 1
+  },
+  "entailments": [
+    {
+      "query": "Parent |~ hasChild min 2 Person",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived: the default itself"
+    },
+    {
+      "query": "Parent |~ hasChild min 1 Person",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived: at least two children means at least one"
+    },
+    {
+      "query": "Parent |~ hasChild max 1 Person",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived: contradicts the default"
+    },
+    {
+      "query": "OnlyChildParent |~ hasChild min 2 Person",
+      "expected": {
+        "preferential": false,
+        "rational": false,
+        "basicRelevant": false,
+        "minimalRelevant": false,
+        "lexicographic": false
+      },
+      "basis": "derived: only-child parents are exceptional parents"
+    },
+    {
+      "query": "OnlyChildParent |~ hasChild min 1 Person",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived: classical consequence of the TBox"
+    },
+    {
+      "query": "OnlyChildParent SubClassOf hasChild max 1 Person",
+      "expected": {
+        "preferential": true,
+        "rational": true,
+        "basicRelevant": true,
+        "minimalRelevant": true,
+        "lexicographic": true
+      },
+      "basis": "derived: classical consequence of the TBox"
+    }
+  ],
+  "ontology": "cardinality-restriction.ofn"
+}

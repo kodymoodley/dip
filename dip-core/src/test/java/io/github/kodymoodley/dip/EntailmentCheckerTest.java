@@ -21,11 +21,16 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.semanticweb.HermiT.ReasonerFactory;
 import org.semanticweb.HermiT.datatypes.MalformedLiteralException;
+import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClass;
 import org.semanticweb.owlapi.model.OWLClassExpression;
 import org.semanticweb.owlapi.model.OWLObjectProperty;
+import org.semanticweb.owlapi.model.OWLOntologyCreationException;
+import org.semanticweb.owlapi.reasoner.OWLReasoner;
+import org.semanticweb.owlapi.reasoner.SimpleConfiguration;
 import org.semanticweb.owlapi.reasoner.TimeOutException;
 
 class EntailmentCheckerTest {
@@ -265,5 +270,73 @@ class EntailmentCheckerTest {
         .isThrownBy(() -> EntailmentChecker.of(factory, Set.of(sub(A, B))))
         .withCauseInstanceOf(TimeOutException.class);
     assertThat(recording.created).isEqualTo(createdBefore + 1);
+  }
+
+  @Test
+  void anInterruptWhileTheSplitFormIsLoadedIsReportedAsAnInterrupt() {
+    var recording = new RecordingHermitFactory();
+    var factory = CheckedReasonerFactory.check(recording);
+    recording.failOnFirstCheck = new IllegalStateException("crash while loading");
+    try (var original = EntailmentChecker.of(factory, Set.of(sub(A, B)))) {
+      Thread.currentThread().interrupt();
+      try {
+        assertThatExceptionOfType(ReasoningInterruptedException.class)
+            .isThrownBy(() -> original.with(Set.of(sub(B, C))));
+        assertThat(Thread.currentThread().isInterrupted()).isTrue();
+      } finally {
+        assertThat(Thread.interrupted()).isTrue();
+      }
+    }
+  }
+
+  @Test
+  void anInterruptDuringALoadThatFailsIsKept() {
+    var recording = new RecordingHermitFactory();
+    var factory = CheckedReasonerFactory.check(recording);
+    recording.failOnFirstCheck = new IllegalStateException("crash while loading");
+    recording.interruptBeforeFailing = true;
+    try {
+      assertThatExceptionOfType(ReasoningInterruptedException.class)
+          .isThrownBy(() -> EntailmentChecker.of(factory, Set.of(sub(A, B))));
+      assertThat(Thread.currentThread().isInterrupted()).isTrue();
+    } finally {
+      assertThat(Thread.interrupted()).isTrue();
+    }
+  }
+
+  /// With an OWLAPI configuration, HermiT clears the interrupt status of an interrupted thread
+  /// when it is disposed of. DIP gives HermiT its own configuration, but other reasoners may act
+  /// the same way.
+  @Test
+  void disposingOfAReasonerKeepsTheInterruptStatus() throws OWLOntologyCreationException {
+    OWLReasoner reasoner =
+        new ReasonerFactory()
+            .createReasoner(
+                OWLManager.createOWLOntologyManager().createOntology(Set.of(sub(A, B))),
+                new SimpleConfiguration());
+    assertThat(reasoner.isConsistent()).isTrue();
+    Thread.currentThread().interrupt();
+    try {
+      EntailmentChecker.dispose(reasoner);
+      assertThat(Thread.currentThread().isInterrupted()).isTrue();
+    } finally {
+      assertThat(Thread.interrupted()).isTrue();
+    }
+  }
+
+  @Test
+  void whenTheRetryFailsTooBothReasonersAreDisposedOf() {
+    var recording = new RecordingHermitFactory();
+    var factory = CheckedReasonerFactory.check(recording);
+    int createdBefore = recording.created;
+    int disposedBefore = recording.disposed;
+    recording.failFromCheckNumber = 1;
+    assertThatExceptionOfType(ReasonerFailureException.class)
+        .isThrownBy(() -> EntailmentChecker.of(factory, Set.of(sub(A, B))))
+        .havingCause()
+        .isInstanceOf(IllegalStateException.class)
+        .satisfies(cause -> assertThat(cause.getSuppressed()).hasSize(1));
+    assertThat(recording.created - createdBefore).isEqualTo(2);
+    assertThat(recording.disposed - disposedBefore).isEqualTo(2);
   }
 }

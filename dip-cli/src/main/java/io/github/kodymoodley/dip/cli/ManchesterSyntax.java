@@ -7,11 +7,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.io.OWLParserException;
 import org.semanticweb.owlapi.manchestersyntax.renderer.ManchesterOWLSyntaxObjectRenderer;
+import org.semanticweb.owlapi.manchestersyntax.renderer.ParserException;
 import org.semanticweb.owlapi.model.OWLClassExpression;
 import org.semanticweb.owlapi.model.OWLDataFactory;
 import org.semanticweb.owlapi.model.OWLNamedIndividual;
@@ -53,6 +56,15 @@ final class ManchesterSyntax {
   private final ManchesterOWLSyntaxParser parser = OWLManager.createManchesterParser();
   private final Names names;
 
+  /// A word that can be a name: a short name, a prefixed name or a full IRI in angle brackets.
+  private static final Pattern NAME = Pattern.compile("[\\p{L}_][\\w:.\\-]*|<[^>]+>");
+
+  /// The words of Manchester syntax that are not names.
+  private static final Set<String> KEYWORDS =
+      Set.of(
+          "and", "or", "not", "some", "only", "value", "min", "max", "exactly", "that", "self",
+          "inverse");
+
   /// Syntax for the names of the entities in the ontology and its imports (see [Names]).
   ManchesterSyntax(OWLOntology ontology) {
     names = new Names(ontology);
@@ -73,9 +85,43 @@ final class ManchesterSyntax {
           "Cannot read the class expression '"
               + text
               + "': "
-              + whereItFailed(Objects.requireNonNullElse(e.getMessage(), "no details")),
+              + unknownName(e)
+                  .orElseGet(() ->
+                      whereItFailed(Objects.requireNonNullElse(e.getMessage(), "no details"))),
           e);
     }
+  }
+
+  /// `the ontology has no class named X`, when the parser stopped at a word where it expected
+  /// the name of a class, property or individual. That word is then a name the ontology does
+  /// not have, which is a more common mistake than a mistake in the syntax.
+  private static Optional<String> unknownName(OWLParserException e) {
+    if (!(e instanceof ParserException failure)
+        || !NAME.matcher(failure.getCurrentToken()).matches()
+        || KEYWORDS.contains(failure.getCurrentToken().toLowerCase(Locale.ROOT))) {
+      return Optional.empty();
+    }
+    List<String> kinds = new ArrayList<>();
+    if (failure.isClassNameExpected()) {
+      kinds.add("class");
+    }
+    if (failure.isObjectPropertyNameExpected()) {
+      kinds.add("object property");
+    }
+    if (failure.isIndividualNameExpected()) {
+      kinds.add("individual");
+    }
+    if (kinds.isEmpty()) {
+      return Optional.empty();
+    }
+    return Optional.of(
+        "the ontology has no "
+            + String.join(" or ", kinds)
+            + " named "
+            + failure.getCurrentToken()
+            + " (column "
+            + failure.getColumnNumber()
+            + ")");
   }
 
   /// A question written as one axiom: `C SubClassOf D`, `C EquivalentTo D`, `C DisjointWith D`,
@@ -107,7 +153,10 @@ final class ManchesterSyntax {
           switch (relation.group(1).toLowerCase(Locale.ROOT)) {
             case "subclassof" -> Question.Relation.SUB_CLASS_OF;
             case "equivalentto" -> Question.Relation.EQUIVALENT;
-            default -> Question.Relation.DISJOINT;
+            case "disjointwith" -> Question.Relation.DISJOINT;
+            default ->
+                throw new IllegalStateException(
+                    "The pattern matched a keyword it does not name: " + relation.group(1));
           };
       return new Question.Classes(kind, List.of(classExpression(left), classExpression(right)));
     }

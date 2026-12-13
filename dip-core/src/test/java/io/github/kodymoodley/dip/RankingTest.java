@@ -19,86 +19,98 @@ class RankingTest {
 
   @Test
   void theHighestRankIsTheLastIndex() {
-    var ranking = new Ranking(Set.of(), List.of(List.of(AB), List.of(BC)), List.of());
+    var ranking = new Ranking("test", Set.of(), List.of(List.of(AB), List.of(BC)), List.of());
     assertThat(ranking.highestRank()).isEqualTo(1);
   }
 
   @Test
   void withNoRanksTheHighestRankIsMinusOne() {
-    assertThat(new Ranking(Set.of(), List.of(), List.of()).highestRank()).isEqualTo(-1);
+    assertThat(new Ranking("test", Set.of(), List.of(), List.of()).highestRank()).isEqualTo(-1);
   }
 
   @Test
   void fromRankGivesThatRankAndEveryHigherOne() {
-    var ranking = new Ranking(Set.of(), List.of(List.of(AB), List.of(BC), List.of(CD)), List.of());
+    var ranking =
+        new Ranking("test", Set.of(), List.of(List.of(AB), List.of(BC), List.of(CD)), List.of());
     assertThat(ranking.fromRank(0)).containsExactly(AB, BC, CD);
     assertThat(ranking.fromRank(1)).containsExactly(BC, CD);
   }
 
   @Test
   void fromRankAboveTheHighestRankIsEmpty() {
-    var ranking = new Ranking(Set.of(), List.of(List.of(AB)), List.of());
+    var ranking = new Ranking("test", Set.of(), List.of(List.of(AB)), List.of());
     assertThat(ranking.fromRank(1)).isEmpty();
   }
 
   @Test
   void fromANegativeRankIsRejected() {
-    var ranking = new Ranking(Set.of(), List.of(List.of(AB)), List.of());
+    var ranking = new Ranking("test", Set.of(), List.of(List.of(AB)), List.of());
     assertThatIllegalArgumentException().isThrownBy(() -> ranking.fromRank(-1));
   }
 
   @Test
   void anEmptyRankIsRejected() {
     assertThatIllegalArgumentException()
-        .isThrownBy(() -> new Ranking(Set.of(), List.of(List.of(AB), List.of()), List.of()));
+        .isThrownBy(
+            () -> new Ranking("test", Set.of(), List.of(List.of(AB), List.of()), List.of()));
   }
 
   @Test
   void aDefaultInTwoRanksIsRejected() {
     assertThatIllegalArgumentException()
-        .isThrownBy(() -> new Ranking(Set.of(), List.of(List.of(AB), List.of(AB)), List.of()));
+        .isThrownBy(
+            () -> new Ranking("test", Set.of(), List.of(List.of(AB), List.of(AB)), List.of()));
   }
 
   @Test
   void aDefaultWithBothAFiniteAndTheInfiniteRankIsRejected() {
     assertThatIllegalArgumentException()
-        .isThrownBy(() -> new Ranking(Set.of(), List.of(List.of(AB)), List.of(AB)));
+        .isThrownBy(() -> new Ranking("test", Set.of(), List.of(List.of(AB)), List.of(AB)));
   }
 
   @Test
   void theOrderOfTheStrictAxiomsIsKept() {
     var given =
         new LinkedHashSet<OWLAxiom>(List.of(sub(cls("C"), cls("A")), sub(cls("A"), cls("B"))));
-    assertThat(new Ranking(given, List.of(), List.of()).strictAxioms())
+    assertThat(new Ranking("test", given, List.of(), List.of()).strictAxioms())
         .containsExactly(sub(cls("C"), cls("A")), sub(cls("A"), cls("B")));
   }
 
   @Test
-  void aRankingMatchesTheKnowledgeBaseItWasComputedFor() {
-    var kb = KnowledgeBase.of(Set.of(sub(cls("A"), cls("B"))), List.of(AB, BC, CD), Set.of());
-    var ranking =
-        new Ranking(
-            Set.of(sub(cls("A"), cls("B")), CD.asSubClassOf()),
-            List.of(List.of(AB, BC)),
-            List.of(CD));
-    assertThat(ranking.matches(kb)).isTrue();
+  void aRankingIsForTheKnowledgeBaseItWasComputedFor() {
+    var kb = KnowledgeBase.of(Set.of(sub(cls("A"), cls("B"))), List.of(AB, BC), Set.of());
+    try (var reasoner = DefeasibleReasoner.of(kb)) {
+      assertThat(reasoner.ranking().isFor(kb)).isTrue();
+    }
   }
 
   @Test
-  void aRankingWithOtherDefaultsDoesNotMatch() {
+  void aRankingIsNotForAKnowledgeBaseWithOtherDefaults() {
     var kb = KnowledgeBase.of(Set.of(), List.of(AB, BC), Set.of());
-    assertThat(new Ranking(Set.of(), List.of(List.of(AB)), List.of()).matches(kb)).isFalse();
+    try (var reasoner = DefeasibleReasoner.of(kb)) {
+      assertThat(reasoner.ranking().isFor(KnowledgeBase.of(Set.of(), List.of(AB), Set.of())))
+          .isFalse();
+    }
   }
 
   @Test
-  void aRankingWithOtherStrictAxiomsDoesNotMatch() {
+  void aRankingIsNotForAKnowledgeBaseWithOtherStrictAxioms() {
     var kb = KnowledgeBase.of(Set.of(sub(cls("A"), cls("B"))), List.of(BC), Set.of());
-    assertThat(new Ranking(Set.of(), List.of(List.of(BC)), List.of()).matches(kb)).isFalse();
+    try (var reasoner = DefeasibleReasoner.of(kb)) {
+      assertThat(reasoner.ranking().isFor(KnowledgeBase.of(Set.of(), List.of(BC), Set.of())))
+          .isFalse();
+    }
   }
 
   @Test
-  void aRankingWithoutTheStrictFormOfAnInfiniteDefaultDoesNotMatch() {
-    var kb = KnowledgeBase.of(Set.of(), List.of(AB), Set.of());
-    assertThat(new Ranking(Set.of(), List.of(), List.of(AB)).matches(kb)).isFalse();
+  void theOrderOfTheDefaultsInARankPlaysNoPartInEquality() {
+    assertThat(new Ranking("test", Set.of(), List.of(List.of(AB, BC)), List.of()))
+        .isEqualTo(new Ranking("test", Set.of(), List.of(List.of(BC, AB)), List.of()));
+  }
+
+  @Test
+  void rankingsOfDifferentKnowledgeBasesAreNotEqual() {
+    assertThat(new Ranking("one", Set.of(), List.of(List.of(AB)), List.of()))
+        .isNotEqualTo(new Ranking("other", Set.of(), List.of(List.of(AB)), List.of()));
   }
 }
