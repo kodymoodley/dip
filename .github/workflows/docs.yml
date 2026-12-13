@@ -1,7 +1,7 @@
 # Builds the documentation website: the README as the front page, the guide and the
 # specification from docs/, and the API documentation of dip-core under api/. The site is
-# uploaded as the artifact github-pages, which can be downloaded from the run. Nothing is
-# published yet; that comes with the first release, when the repository is public.
+# uploaded as the artifact github-pages, which can be downloaded from the run. On main, the deploy
+# job then publishes it on GitHub Pages.
 name: docs
 
 on:
@@ -47,3 +47,20 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: target/site
+
+  # Publishes the site from main. Skipped while the repository is private, because Pages is not
+  # set up then (docs/releasing.md says how to set it up).
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !github.event.repository.private
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

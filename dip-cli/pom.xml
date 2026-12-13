@@ -7,12 +7,18 @@
   <parent>
     <groupId>io.github.kodymoodley.dip</groupId>
     <artifactId>dip-parent</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.1.0</version>
   </parent>
 
   <artifactId>dip-cli</artifactId>
   <name>DIP command-line tool</name>
   <description>Runs DIP queries on an ontology file from the command line.</description>
+
+  <properties>
+    <!-- The tool is released as dip.jar on GitHub, not on Maven Central (see the release
+         profile). -->
+    <skipPublishing>true</skipPublishing>
+  </properties>
 
   <dependencies>
     <dependency>
