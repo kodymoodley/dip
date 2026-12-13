@@ -3,7 +3,7 @@
 
 [[IgnoredVulns]]
 id = "GHSA-jw7r-rxff-gv24"
-ignoreUntil = 2027-06-30
+effectiveUntil = 2027-06-30
 reason = """
 apache-mime4j-core 0.7.2 comes from HermiT through axiom-api 1.2.14. The flaw is in parsing MIME
 messages. DIP and HermiT never parse MIME messages, and a newer mime4j may not work with axiom
