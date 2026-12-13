@@ -1,6 +1,6 @@
 # Opens pull requests that update the Maven dependencies and plugins and the GitHub Actions,
-# once a week. The build workflow tests each one. Updates to OWLAPI and HermiT are held back,
-# because DIP uses the same versions as Protégé (see pom.xml).
+# once a week. The build workflow tests each one. Some updates are held back, each for the
+# reason given at its entry under ignore.
 version: 2
 updates:
   - package-ecosystem: maven
@@ -9,8 +9,16 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     ignore:
+      # DIP uses the same versions as Protégé (see pom.xml).
       - dependency-name: net.sourceforge.owlapi:owlapi-distribution
       - dependency-name: net.sourceforge.owlapi:org.semanticweb.hermit
+      # Kept at the version of the slf4j-api that OWLAPI brings (see pom.xml), so it changes
+      # only when OWLAPI does.
+      - dependency-name: org.slf4j:slf4j-nop
+      # The tests are written for JUnit 5. A move to a new major version is a decision of its
+      # own, not a weekly update.
+      - dependency-name: org.junit:junit-bom
+        update-types: ['version-update:semver-major']
     groups:
       # Build plugins change nothing in the published jars, so they come in one pull request.
       build-plugins:
