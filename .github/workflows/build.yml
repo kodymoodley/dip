@@ -36,6 +36,10 @@ jobs:
           cache: maven
       - run: ./mvnw -B -ntp verify
         shell: bash
+        env:
+          # The Maven wrapper says how it downloads Maven only when this is true. It is true when
+          # a job is re-run with debug logging.
+          MVNW_VERBOSE: ${{ runner.debug == '1' }}
       - name: Try dip.jar
         run: bash .github/scripts/smoke-test.sh dip-cli/target/dip.jar
         shell: bash
