@@ -81,8 +81,8 @@ jobs:
           # Writes a settings.xml in which the server central takes its user name and password
           # from these variables, set from secrets in the publishing step.
           server-id: central
-          server-username: CENTRAL_USERNAME
-          server-password: CENTRAL_PASSWORD
+          server-username-env-var: CENTRAL_USERNAME
+          server-password-env-var: CENTRAL_PASSWORD
       # The test job has already run every test on the same commit. Signs, uploads, and waits
       # until Maven Central has published. A dry run stops before the upload.
       - name: Publish to Maven Central
