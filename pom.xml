@@ -111,8 +111,9 @@
         <version>4.7.7</version>
       </dependency>
       <dependency>
-        <!-- Silences OWLAPI's logging in the command-line tool. Same version as the slf4j-api that
-             OWLAPI uses. -->
+        <!-- Silences OWLAPI's logging in the command-line tool. It brings a newer slf4j-api than
+             the one OWLAPI asks for, which dip.jar then holds; SLF4J keeps every 2.0.x version
+             compatible. -->
         <groupId>org.slf4j</groupId>
         <artifactId>slf4j-nop</artifactId>
         <version>2.0.20</version>

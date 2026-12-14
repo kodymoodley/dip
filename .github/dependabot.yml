@@ -12,10 +12,7 @@ updates:
       # DIP uses the same versions as Protégé (see pom.xml).
       - dependency-name: net.sourceforge.owlapi:owlapi-distribution
       - dependency-name: net.sourceforge.owlapi:org.semanticweb.hermit
-      # Kept at the version of the slf4j-api that OWLAPI brings (see pom.xml), so it changes
-      # only when OWLAPI does.
-      - dependency-name: org.slf4j:slf4j-nop
-      # The tests are written for JUnit 5. A move to a new major version is a decision of its
+      # The tests are written for JUnit 6. A move to a new major version is a decision of its
       # own, not a weekly update.
       - dependency-name: org.junit:junit-bom
         update-types: ['version-update:semver-major']
