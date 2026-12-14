@@ -34,8 +34,19 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-      - run: ./mvnw -B -ntp verify
+      # Linux runs the shell script mvnw. Windows runs mvnw.cmd, as Windows users do from
+      # PowerShell or the command prompt. The Maven wrapper says how it downloads Maven only when
+      # MVNW_VERBOSE is true, which it is when a job is re-run with debug logging.
+      - if: runner.os != 'Windows'
+        run: ./mvnw -B -ntp verify
         shell: bash
+        env:
+          MVNW_VERBOSE: ${{ runner.debug == '1' }}
+      - if: runner.os == 'Windows'
+        run: ./mvnw.cmd -B -ntp verify
+        shell: pwsh
+        env:
+          MVNW_VERBOSE: ${{ runner.debug == '1' }}
       - name: Try dip.jar
         run: bash .github/scripts/smoke-test.sh dip-cli/target/dip.jar
         shell: bash
