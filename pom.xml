@@ -50,7 +50,7 @@
     <maven.compiler.release>25</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
-    <errorprone.version>2.53.0</errorprone.version>
+    <errorprone.version>2.54.0</errorprone.version>
     <nullaway.version>0.14.4</nullaway.version>
     <!-- A fixed time in every jar, so that building the same code twice gives the same jars. -->
     <project.build.outputTimestamp>2026-12-09T06:52:46Z</project.build.outputTimestamp>
